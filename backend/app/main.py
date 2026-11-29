@@ -1,10 +1,16 @@
 from fastapi import FastAPI, HTTPException, Path, Request
 from io import BytesIO
+from os import getenv
 from pathlib import Path as FilePath
 from shutil import rmtree
 from zipfile import BadZipFile, ZipFile
 
 
+
+
+CASE_UPLOAD_DIR = FilePath(getenv("CASE_UPLOAD_DIR", "/tmp/tracegraph-cases"))
+MAX_EXTRACTED_BYTES = 10 * 1024 * 1024
+MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 
 
 app = FastAPI()
@@ -35,21 +41,26 @@ async def get_case_status_by_id(case_id: int = Path(title="Case ID", gt=0)):
 @app.post("/cases", summary="Upload a case")
 async def upload_case(request: Request):
 
-    archive_bytes = await request.body()
-    upload_root = FilePath("/tmp/tracegraph-cases")
-    upload_root.mkdir(exist_ok=True)
+    archive_bytes = bytearray()
 
+    async for chunk in request.stream():
+        if len(archive_bytes) + len(chunk) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="ZIP upload is too large")
+
+        archive_bytes.extend(chunk)
+
+    CASE_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     file_names = []
 
     try:
         case_id = max(cases, default=0) + 1
-        case_dir = upload_root / str(case_id)
+        case_dir = CASE_UPLOAD_DIR / str(case_id)
         case_dir.mkdir()
 
         try:
             with ZipFile(BytesIO(archive_bytes)) as archive:  # Open the uploaded ZIP directly in memory
 
-                remaining_bytes = 10 * 1024 * 1024
+                remaining_bytes = MAX_EXTRACTED_BYTES
                 for entry in archive.infolist():
                     if entry.is_dir():
                         continue
