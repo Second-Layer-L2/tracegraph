@@ -1,7 +1,7 @@
-from fastapi import FastAPI, HTTPException, Request, Path
+from fastapi import FastAPI, HTTPException, Path, Request
 from io import BytesIO
 from pathlib import Path as FilePath
-from tempfile import mkdtemp
+from shutil import rmtree
 from zipfile import BadZipFile, ZipFile
 
 
@@ -36,29 +36,52 @@ async def get_case_status_by_id(case_id: int = Path(title="Case ID", gt=0)):
 async def upload_case(request: Request):
 
     archive_bytes = await request.body()
+    upload_root = FilePath("/tmp/tracegraph-cases")
+    upload_root.mkdir(exist_ok=True)
+
     file_names = []
 
     try:
-        with ZipFile(BytesIO(archive_bytes)) as archive:  # Open the uploaded ZIP directly in memory
-            
-            for entry in archive.infolist():
-                if entry.is_dir():
-                    continue
+        case_id = max(cases, default=0) + 1
+        case_dir = upload_root / str(case_id)
+        case_dir.mkdir()
 
-                archive_name = entry.filename.replace("\\", "/")
-                name = FilePath(archive_name).name
-                if name in file_names:
-                    continue
+        try:
+            with ZipFile(BytesIO(archive_bytes)) as archive:  # Open the uploaded ZIP directly in memory
 
-                extension = FilePath(archive_name).suffix.lower()
-                if extension not in {".json", ".log"}:
-                    raise HTTPException(status_code=400, detail="Invalid file extension")  # Return 400 when a file has an unsupported extension
+                remaining_bytes = 10 * 1024 * 1024
+                for entry in archive.infolist():
+                    if entry.is_dir():
+                        continue
 
-                file_names.append(name)
+                    archive_name = entry.filename.replace("\\", "/")
+                    name = FilePath(archive_name).name
+                    if name in file_names:
+                        continue
 
-            upload_root = FilePath("/tmp/tracegraph-cases")
-            upload_root.mkdir(exist_ok=True)
-            case_dir = FilePath(mkdtemp(prefix="case-", dir=upload_root))
+                    extension = FilePath(archive_name).suffix.lower()
+                    if extension not in {".json", ".log"}:
+                        raise HTTPException(status_code=400, detail="Invalid file extension")  # Return 400 when a file has an unsupported extension
+                    
+                    with archive.open(entry) as source:
+                        file_bytes = source.read(remaining_bytes + 1)
+
+                    if len(file_bytes) > remaining_bytes:
+                        raise HTTPException(status_code=413, detail="Extracted files are too large")
+
+                    remaining_bytes -= len(file_bytes)
+
+                    with (case_dir / name).open("xb") as target:
+                        target.write(file_bytes)
+
+                    file_names.append(name)
+        
+        except Exception:
+            if case_id not in cases:
+                rmtree(case_dir)
+            raise
+
+        cases[case_id] = {"status": "processing"}
 
     except BadZipFile:
         raise HTTPException(status_code=400, detail="Invalid ZIP archive")  # Return 400 when the request body is not a valid ZIP archive
