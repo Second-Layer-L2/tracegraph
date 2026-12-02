@@ -1,4 +1,4 @@
-from app.parsers.cborfile import parse_alert_file
+from app.parsers.cborfile import parse_alert_file, parse_conn_log
 from fastapi import FastAPI, HTTPException, Path, Request
 from io import BytesIO
 from os import getenv
@@ -89,19 +89,25 @@ async def upload_case(request: Request):
                     file_names.append(name)
 
             alert_path = case_dir / "alert.json"
-
             alert = None
+            conn_path = case_dir / "conn.log"
+            events = []
+
             if alert_path.is_file():
                 alert = parse_alert_file(str(alert_path))
 
             alert_data = alert.model_dump() if alert is not None else None
+
+            if conn_path.is_file():
+                for event in parse_conn_log(str(conn_path)):
+                    events.append(event.model_dump())
 
         except Exception:
             if case_id not in cases:
                 rmtree(case_dir)
             raise
 
-        cases[case_id] = {"status": "processing", "alert": alert_data}
+        cases[case_id] = {"status": "processing", "alert": alert_data, "events": events}
 
     except BadZipFile:
         raise HTTPException(status_code=400, detail="Invalid ZIP archive")  # Return 400 when the request body is not a valid ZIP archive
