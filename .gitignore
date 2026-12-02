@@ -8,4 +8,5 @@ dist/
 
 # Backend
 .venv/
+.uploads/
 __pycache__/
