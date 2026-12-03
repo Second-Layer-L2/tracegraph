@@ -24,11 +24,10 @@ tracegraph/
 │   ├── internal/        # bundle (упаковка кейса) и client (HTTP-клиент)
 │   ├── tools/mockserver # мок-сервер backend для локальной разработки
 │   └── testdata/case_001
+├── backend/app          # API кейсов на Python и FastAPI
 └── frontend/            # интерфейс расследования (React + Vite + TypeScript)
     └── src/components/  # AlertCard, EventsTable, HypothesesList, EvidenceList, HypothesisForm
 ```
-
-Backend (API для кейсов и гипотез) — в разработке, добавляется в этот же репозиторий.
 
 ## Быстрый старт
 
@@ -73,6 +72,36 @@ npm run dev        # дев-сервер Vite
 
 > Сейчас интерфейс работает на локальных тестовых данных (`src/mockCase.ts`); подключение к API — следующий шаг.
 
+### Backend (папка `backend/`)
+
+Требуется Python 3.11+. Команды запуска для macOS и Linux:
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+
+# запустить FastAPI с отдельной папкой загрузок
+mkdir -p .uploads
+CASE_UPLOAD_DIR="$(mktemp -d "$PWD/.uploads/run.XXXXXX")" \
+  python -m uvicorn app.main:app
+```
+
+API доступно по адресу `http://127.0.0.1:8000`, интерактивная документация — по адресу http://127.0.0.1:8000/docs.
+
+Проверка запуска:
+
+```bash
+curl http://127.0.0.1:8000/cases/1
+```
+
+- `POST /cases` принимает ZIP-архив и возвращает ID и статус нового кейса.
+- `GET /cases/{id}` возвращает кейс с результатами разбора `alert.json` и `conn.log`.
+- `GET /cases/{id}/status` возвращает ID и статус кейса.
+
+`CASE_UPLOAD_DIR` задаёт каталог для распакованных файлов. Команда выше создаёт отдельный каталог внутри `backend/.uploads/` на каждый запуск. Данные кейсов для API хранятся в памяти и сбрасываются при остановке сервера. Распакованные файлы остаются на диске.
+
 ### Тесты
 
 ```bash
@@ -98,9 +127,9 @@ go test ./...
 
 ## Статус (спринт 1)
 
-Готово: CLI `upload`/`status`/`get` с упаковкой кейса, парсеры dns.log и conn.log, тесты, интерфейс кейса (alert, события, гипотезы, доказательства) на мок-данных, тестовый кейс.
+Готово: CLI `upload`/`status`/`get` с упаковкой кейса, парсеры dns.log и conn.log, тесты, интерфейс кейса (alert, события, гипотезы, доказательства) на мок-данных, тестовый кейс, backend API
 
-В работе: backend API, подключение фронтенда к API, regression-прогон case_001, security-проверки загрузки.
+В работе: подключение фронтенда к API, regression-прогон case_001, security-проверки загрузки.
 
 ## Лицензия
 
