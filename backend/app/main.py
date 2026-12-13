@@ -1,41 +1,149 @@
 from app.parsers.cborfile import parse_alert_file, parse_conn_log
+from app.parsers.dnsfile import parse_dns_log
+from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException, Path, Request
+from fastapi.middleware.cors import CORSMiddleware
 from io import BytesIO
 from os import getenv
 from pathlib import Path as FilePath
+from pydantic import BaseModel
 from shutil import rmtree
 from zipfile import BadZipFile, ZipFile
-
-
 
 
 CASE_UPLOAD_DIR = FilePath(getenv("CASE_UPLOAD_DIR", "/tmp/tracegraph-cases"))
 MAX_EXTRACTED_BYTES = 10 * 1024 * 1024
 MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 
+HYPOTHESIS_STATUSES = {"Supported", "Rejected", "Unresolved"}
 
+# дев-сервер Vite по умолчанию; через vite proxy CORS не нужен, но пусть backend
+# не мешает и прямым запросам из браузера
 app = FastAPI()
-cases = {1: {"status": "done"}}
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
+# кейс 1 - встроенная заглушка для проверки живости API
+cases = {1: {"id": "1", "status": "done", "alert": None, "events": [], "hypotheses": [], "evidence": []}}
+
+
+# ---------- помощники для выравнивания ответов с контрактом фронтенда ----------
+
+def iso_timestamp(raw: str) -> str:
+    # Zeek пишет время unix epoch строкой ("1728735240.12"), фронт ждёт ISO 8601.
+    # Если время уже ISO - возвращаем как есть.
+    try:
+        moment = datetime.fromtimestamp(float(raw), tz=timezone.utc)
+        return moment.isoformat().replace("+00:00", "Z")
+    except (TypeError, ValueError):
+        return raw
+
+
+def severity_label(value: int) -> str:
+    # числовая severity из alert.json -> enum фронтенда
+    if value >= 9:
+        return "critical"
+    if value >= 7:
+        return "high"
+    if value >= 4:
+        return "medium"
+    return "low"
+
+
+def alert_response(case_id: int, alert) -> dict | None:
+    # у фронтендовой модели Alert есть id, title и severity-enum
+    if alert is None:
+        return None
+
+    title = alert.description.split(". ")[0].strip() or "Incident alert"
+    if len(title) > 80:
+        title = title[:77] + "..."
+
+    return {
+        "id": f"alert-{case_id}",
+        "title": title,
+        "severity": severity_label(alert.severity),
+        "timestamp": iso_timestamp(alert.timestamp),
+        "src_ip": alert.src_ip,
+        "dst_ip": alert.dst_ip,
+        "description": alert.description,
+    }
+
+
+def conn_event_response(index: int, event) -> dict:
+    # каждое событие обязано иметь id/source/type (контракт CaseEvent во фронтенде),
+    # поле bytes_sent переименовано в bytes, время - ISO 8601
+    return {
+        "id": event.uid or f"conn-{index}",
+        "timestamp": iso_timestamp(event.timestamp),
+        "source": "zeek_conn",
+        "type": "conn",
+        "src_ip": event.src_ip,
+        "dst_ip": event.dst_ip,
+        "src_port": event.src_port,
+        "dst_port": event.dst_port,
+        "proto": event.proto,
+        "service": event.service,
+        "duration": event.duration,
+        "bytes": event.bytes_sent,
+    }
+
+
+def dns_event_response(index: int, event) -> dict:
+    return {
+        "id": event.uid or f"dns-{index}",
+        "timestamp": iso_timestamp(event.timestamp),
+        "source": "zeek_dns",
+        "type": "dns",
+        "src_ip": event.src_ip,
+        "dst_ip": event.dst_ip,
+        "proto": event.proto,
+        "query": event.query,
+        "qtype": event.qtype,
+        "rcode": event.rcode,
+    }
+
+
+def get_case_or_404(case_id: int) -> dict:
+    case = cases.get(case_id)
+    if case is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+    return case
+
+
+# ---------- модели запросов ----------
+
+class HypothesisIn(BaseModel):
+    title: str
+    description: str = ""
+
+
+class StatusIn(BaseModel):
+    status: str
+
+
+class EvidenceIn(BaseModel):
+    description: str = ""
+    event_ids: list[str] = []
+
+
+# ---------- эндпоинты кейсов ----------
 
 @app.get("/cases/{case_id}", summary="Get a case by ID")
 async def get_case_by_id(case_id: int = Path(title="Case ID", gt=0)):
 
-    case = cases.get(case_id)
-
-    if case is None:
-        raise HTTPException(status_code=404, detail="Case not found")  # Return 404 when no case matches the requested ID
+    case = get_case_or_404(case_id)
     return case
 
 
 @app.get("/cases/{case_id}/status", summary="Get a case's status")
 async def get_case_status_by_id(case_id: int = Path(title="Case ID", gt=0)):
 
-    case = cases.get(case_id)
-
-    if case is None:
-        raise HTTPException(status_code=404, detail="Case not found")  # Return 404 when no case matches the requested ID
-
+    case = get_case_or_404(case_id)
     return {"id": str(case_id), "status": case["status"]}
 
 
@@ -56,6 +164,8 @@ async def upload_case(request: Request):
     try:
         case_id = max(cases, default=0) + 1
         case_dir = CASE_UPLOAD_DIR / str(case_id)
+        if case_dir.exists():  # остался мусор от прерванной загрузки - id новый, значит папку можно почистить
+            rmtree(case_dir)
         case_dir.mkdir()
 
         try:
@@ -88,29 +198,128 @@ async def upload_case(request: Request):
 
                     file_names.append(name)
 
+            # разбор загруженных файлов в контракт фронтенда
             alert_path = case_dir / "alert.json"
             alert = None
             conn_path = case_dir / "conn.log"
-            events = []
+            dns_path = case_dir / "dns.log"
 
             if alert_path.is_file():
                 alert = parse_alert_file(str(alert_path))
 
-            alert_data = alert.model_dump() if alert is not None else None
+            alert_data = alert_response(case_id, alert)
 
+            conn_events = []
             if conn_path.is_file():
-                for event in parse_conn_log(str(conn_path)):
-                    events.append(event.model_dump())
+                for index, event in enumerate(parse_conn_log(str(conn_path)), start=1):
+                    conn_events.append(conn_event_response(index, event))
+
+            dns_events = []
+            if dns_path.is_file():
+                for index, event in enumerate(parse_dns_log(str(dns_path)), start=1):
+                    dns_events.append(dns_event_response(index, event))
+
+            events = sorted(conn_events + dns_events, key=lambda event: event["timestamp"])
 
         except Exception:
             if case_id not in cases:
                 rmtree(case_dir)
             raise
 
-        cases[case_id] = {"status": "processing", "alert": alert_data, "events": events}
+        # парсинг синхронный, поэтому статус сразу "ready" (а не "processing")
+        cases[case_id] = {
+            "id": str(case_id),
+            "status": "ready",
+            "alert": alert_data,
+            "events": events,
+            "hypotheses": [],
+            "evidence": [],
+        }
 
     except BadZipFile:
         raise HTTPException(status_code=400, detail="Invalid ZIP archive")  # Return 400 when the request body is not a valid ZIP archive
 
     return {"id": str(case_id), "status": cases[case_id]["status"]}
 
+
+# ---------- эндпоинты гипотез и доказательств ----------
+
+@app.post("/cases/{case_id}/hypotheses", summary="Add a hypothesis", status_code=201)
+async def add_hypothesis(hypothesis_in: HypothesisIn, case_id: int = Path(title="Case ID", gt=0)):
+
+    case = get_case_or_404(case_id)
+    hypotheses = case["hypotheses"]
+
+    hypothesis = {
+        "id": f"hyp-{len(hypotheses) + 1}",
+        "title": hypothesis_in.title.strip() or "Untitled hypothesis",
+        "description": hypothesis_in.description,
+        "status": "Unresolved",
+        "evidence_ids": [],
+    }
+    hypotheses.append(hypothesis)
+    return hypothesis
+
+
+@app.patch("/cases/{case_id}/hypotheses/{hypothesis_id}/status", summary="Set hypothesis status")
+async def set_hypothesis_status(status_in: StatusIn, case_id: int = Path(title="Case ID", gt=0), hypothesis_id: str = Path(title="Hypothesis ID")):
+
+    case = get_case_or_404(case_id)
+
+    if status_in.status not in HYPOTHESIS_STATUSES:  # Return 400 when the status is not one of Supported / Rejected / Unresolved
+        raise HTTPException(status_code=400, detail="Invalid status")
+
+    for hypothesis in case["hypotheses"]:
+        if hypothesis["id"] == hypothesis_id:
+            hypothesis["status"] = status_in.status
+            return hypothesis
+
+    raise HTTPException(status_code=404, detail="Hypothesis not found")
+
+
+@app.post("/cases/{case_id}/evidence", summary="Add evidence", status_code=201)
+async def add_evidence(evidence_in: EvidenceIn, case_id: int = Path(title="Case ID", gt=0)):
+
+    case = get_case_or_404(case_id)
+
+    known_event_ids = {event["id"] for event in case["events"]}
+    unknown_ids = [event_id for event_id in evidence_in.event_ids if event_id not in known_event_ids]
+    if unknown_ids:  # Return 400 when evidence refers to events that do not exist in the case
+        raise HTTPException(status_code=400, detail=f"Unknown event ids: {', '.join(unknown_ids)}")
+
+    evidence = {
+        "id": f"ev-{len(case['evidence']) + 1}",
+        "description": evidence_in.description,
+        "event_ids": evidence_in.event_ids,
+    }
+    case["evidence"].append(evidence)
+    return evidence
+
+
+@app.post("/cases/{case_id}/hypotheses/{hypothesis_id}/evidence/{evidence_id}", summary="Link evidence to hypothesis", status_code=201)
+async def link_evidence(case_id: int = Path(title="Case ID", gt=0), hypothesis_id: str = Path(title="Hypothesis ID"), evidence_id: str = Path(title="Evidence ID")):
+
+    case = get_case_or_404(case_id)
+    hypothesis = next((h for h in case["hypotheses"] if h["id"] == hypothesis_id), None)
+    if hypothesis is None:
+        raise HTTPException(status_code=404, detail="Hypothesis not found")  # Return 404 when no hypothesis matches the requested ID
+
+    if not any(e["id"] == evidence_id for e in case["evidence"]):
+        raise HTTPException(status_code=404, detail="Evidence not found")  # Return 404 when no evidence matches the requested ID
+
+    if evidence_id not in hypothesis["evidence_ids"]:  # повторная привязка не дублирует запись
+        hypothesis["evidence_ids"].append(evidence_id)
+    return hypothesis
+
+
+@app.delete("/cases/{case_id}/hypotheses/{hypothesis_id}/evidence/{evidence_id}", summary="Unlink evidence from hypothesis")
+async def unlink_evidence(case_id: int = Path(title="Case ID", gt=0), hypothesis_id: str = Path(title="Hypothesis ID"), evidence_id: str = Path(title="Evidence ID")):
+
+    case = get_case_or_404(case_id)
+    hypothesis = next((h for h in case["hypotheses"] if h["id"] == hypothesis_id), None)
+    if hypothesis is None:
+        raise HTTPException(status_code=404, detail="Hypothesis not found")
+
+    if evidence_id in hypothesis["evidence_ids"]:
+        hypothesis["evidence_ids"].remove(evidence_id)
+    return hypothesis
