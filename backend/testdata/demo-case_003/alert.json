@@ -1,0 +1,7 @@
+{
+  "timestamp": "2026-10-12T14:05:20Z",
+  "description": "Anomalous TXT query volume to dnsflick.net with NXDOMAIN responses, followed by large outbound TLS transfers to a single host.",
+  "severity": 9,
+  "src_ip": "10.0.0.12",
+  "dst_ip": "198.51.100.77"
+}

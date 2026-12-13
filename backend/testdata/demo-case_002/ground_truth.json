@@ -1,0 +1,11 @@
+{
+  "scenario": "c2_beaconing",
+  "verdict": "true_positive",
+  "facts": [
+    "10.0.0.7 beacons to 203.0.113.66:443 every 60 seconds (+/-3 s jitter), 7 consecutive intervals",
+    "keepalive.update-cdn.biz was resolved shortly before beaconing began; per ground truth it maps to 203.0.113.66",
+    "Beacon payloads are uniformly small (312-590 bytes) - classic malware check-in pattern",
+    "outlook.office365.com and cdn.jsdelivr.net traffic is benign background",
+    "SMB session to 192.168.1.10 is normal file-server activity (false lead)"
+  ]
+}

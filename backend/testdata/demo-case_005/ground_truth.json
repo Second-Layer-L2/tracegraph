@@ -1,0 +1,10 @@
+{
+  "scenario": "port_scan_probe",
+  "verdict": "false_positive",
+  "facts": [
+    "The three 'probes' to 10.0.0.30 are monitoring-agent health checks (ports 8080/8443/9443)",
+    "Large TLS sessions to 185.199.108.153 are scheduled vendor updates (maintenance window)",
+    "No data left the network; correct investigation outcome is a Rejected hypothesis",
+    "timesync.corp.local is routine NTP resolution (noise)"
+  ]
+}
