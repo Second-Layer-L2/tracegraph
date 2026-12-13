@@ -1,0 +1,7 @@
+{
+  "timestamp": "2026-10-12T10:00:00Z",
+  "description": "Host 10.0.0.5 is generating anomalous DNS traffic and attempting to connect to known malicious IPs. Possible DNS tunneling or C2 activity.",
+  "severity": 8,
+  "src_ip": "10.0.0.5",
+  "dst_ip": "8.8.8.8"
+}

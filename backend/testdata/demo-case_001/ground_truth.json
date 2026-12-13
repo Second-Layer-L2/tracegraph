@@ -1,0 +1,11 @@
+{
+  "scenario": "dns_tunneling_c2",
+  "verdict": "true_positive",
+  "facts": [
+    "10.0.0.5 exfiltrated data via DNS TXT queries to bad-domain.com (NXDOMAIN responses expected)",
+    "bad-domain.com resolved to 198.51.100.23; host established an HTTPS session to it (Cabc125)",
+    "c2-server.evil.net is a known C2 domain; beacon traffic observed to 5.6.7.8:80",
+    "SMB traffic to 192.168.1.10 is normal file-server activity (false positive)",
+    "google.com queries are benign background noise"
+  ]
+}

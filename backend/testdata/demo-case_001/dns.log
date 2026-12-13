@@ -1,0 +1,12 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	query	qtype_name	rcode_name
+#types	time	string	addr	port	addr	port	enum	string	string	string
+1791799201.000000	Cdns001	10.0.0.5	54321	8.8.8.8	53	udp	bad-domain.com	A	NOERROR
+1791799202.000000	Cdns002	10.0.0.5	54321	8.8.8.8	53	udp	verylongsubdomain.bad-domain.com	TXT	NXDOMAIN
+1791799202.000000	Cdns003	10.0.0.5	54321	8.8.8.8	53	udp	x7k2p9q1.bad-domain.com	TXT	NXDOMAIN
+1791799203.000000	Cdns004	10.0.0.5	54321	8.8.8.8	53	udp	google.com	A	NOERROR
+1791799275.000000	Cdns005	10.0.0.5	54321	8.8.8.8	53	udp	c2-server.evil.net	A	NOERROR
