@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "vis-data": "^8.0.6",
+    "vis-network": "^10.1.7"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
