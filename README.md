@@ -44,18 +44,36 @@ TraceGraph — не «ещё один просмотрщик логов». Ин�
    CLI (Go) ── upload ───────────┤
    upload/status/get             ▼
                     ┌─────────────────────────────┐
-                    │   Backend · FastAPI · :8000  │
-                    │   validate → flat extract    │
-                    │   parsers: alert/conn/dns    │
-                    │   store: dict (в памяти)     │
+                    │   Backend · FastAPI · :8000 │
+                    │   validate -> flat extract  │
+                    │   parsers: alert/conn/dns   │
+                    │   store: dict (в памяти)    │
                     └──────────────┬──────────────┘
       JSON-контракт (Case/Alert/   │ ▲
-      Event/Evidence/Hypothesis)   ▼ │  proxy /api → :8000
+      Event/Evidence/Hypothesis)   ▼ │  proxy /api -> :8000
                     ┌─────────────────────────────┐
-                    │  Frontend · React+TS · :5173 │
-                    │  CasePage → api.ts           │
-                    │  buildGraph → GraphView      │
+                    │  Frontend · React+TS · :5173│
+                    │  CasePage -> api.ts         │
+                    │  buildGraph -> GraphView    │
                     └─────────────────────────────┘
+```
+
+```
+tracegraph
+├── backend         # API кейсов на Python и FastAPI
+│   ├── app         # основная логика
+│   ├── testdata    # demo-кейсы с описанием/объяснением
+│   └── tests       # тесты
+│
+├── cli             # CLI на Go: загрузка кейсов в backend
+│   ├── cmd         # команды: upload, status, get
+│   ├── internal    # bundle (упаковка кейса) и client (HTTP-клиент)
+│   ├── testdata    # demo-кейс
+│   └── tools       # мок-сервер backend для локальной разработки
+│
+└── frontend
+├── public
+└── src             # код фронтенда
 ```
 
 | Слой | Стек | Папка | Ответственность |
