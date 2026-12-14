@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -62,9 +63,15 @@ func UploadCase(backendURL string, zipData []byte) (*CaseCreated, error) {
 	return &result, nil
 }
 
+// caseURL builds /cases/{id} path safely: the id comes from user arguments
+// and may contain slashes or spaces - unescaped "../x" would hit a different path.
+func caseURL(backendURL, caseID string) string {
+	return backendURL + "/cases/" + url.PathEscape(caseID)
+}
+
 // GetStatus fetches the status of a case via GET /cases/{id}/status.
 func GetStatus(backendURL, caseID string) (*CaseStatus, error) {
-	url := backendURL + "/cases/" + caseID + "/status"
+	url := caseURL(backendURL, caseID) + "/status"
 
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
@@ -95,7 +102,7 @@ func GetStatus(backendURL, caseID string) (*CaseStatus, error) {
 
 // GetCase fetches the full case via GET /cases/{id}.
 func GetCase(backendURL, caseID string) (*Case, error) {
-	url := backendURL + "/cases/" + caseID
+	url := caseURL(backendURL, caseID)
 
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {

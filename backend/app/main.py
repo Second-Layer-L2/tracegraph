@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from io import BytesIO
 from os import getenv
 from pathlib import Path as FilePath
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from shutil import rmtree
 from zipfile import BadZipFile, ZipFile
 
@@ -16,6 +16,9 @@ from zipfile import BadZipFile, ZipFile
 CASE_UPLOAD_DIR = FilePath(getenv("CASE_UPLOAD_DIR", "/tmp/tracegraph-cases"))
 MAX_EXTRACTED_BYTES = 10 * 1024 * 1024
 MAX_UPLOAD_BYTES = 12 * 1024 * 1024
+# кейсы живут в памяти процесса: без потолка бесконечные POST /cases - это
+# прямой memory-DoS (каждый кейс до ~10 МБ событий плюс папка на диске)
+MAX_CASES = int(getenv("TRACEGRAPH_MAX_CASES", "200"))
 
 HYPOTHESIS_STATUSES = {"Supported", "Rejected", "Unresolved"}
 
@@ -37,11 +40,12 @@ cases = {1: {"id": "1", "status": "done", "alert": None, "events": [], "hypothes
 
 def iso_timestamp(raw: str) -> str:
     # Zeek пишет время unix epoch строкой ("1728735240.12"), фронт ждёт ISO 8601.
-    # Если время уже ISO - возвращаем как есть.
+    # Если время уже ISO - возвращаем как есть. OverflowError/OSError ловим тоже:
+    # timestamp вида 1e300 из рукотворного лога иначе роняет всю загрузку на 500.
     try:
         moment = datetime.fromtimestamp(float(raw), tz=timezone.utc)
         return moment.isoformat().replace("+00:00", "Z")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError, OSError):
         return raw
 
 
@@ -120,8 +124,10 @@ def get_case_or_404(case_id: int) -> dict:
 # ---------- модели запросов ----------
 
 class HypothesisIn(BaseModel):
-    title: str
-    description: str = ""
+    # потолки на поля запросов: uvicorn не режет размер JSON-тела, а гипотеза
+    # на 50 МБ в памяти - дешёвый способ положить backend
+    title: str = Field(max_length=200)
+    description: str = Field(default="", max_length=5000)
 
 
 class StatusIn(BaseModel):
@@ -129,8 +135,8 @@ class StatusIn(BaseModel):
 
 
 class EvidenceIn(BaseModel):
-    description: str = ""
-    event_ids: list[str] = []
+    description: str = Field(default="", max_length=5000)
+    event_ids: list[str] = Field(default_factory=list, max_length=500)
 
 
 # ---------- эндпоинты кейсов ----------
@@ -139,7 +145,10 @@ class EvidenceIn(BaseModel):
 async def get_case_by_id(case_id: int = Path(title="Case ID", gt=0)):
 
     case = get_case_or_404(case_id)
-    return case
+    # ground truth - эталон скоринга: утекать в GET он не должен, иначе любой
+    # читающий кейс видит "ответы" до того, как расследовал их. Скоринг берёт
+    # эталон из хранилища, поэтому эндпоинту /score удаление поле не мешает.
+    return {key: value for key, value in case.items() if key != "ground_truth"}
 
 
 @app.get("/cases/{case_id}/status", summary="Get a case's status")
@@ -164,6 +173,9 @@ async def upload_case(request: Request):
     file_names = []
 
     try:
+        if len(cases) >= MAX_CASES:
+            raise HTTPException(status_code=429, detail="Too many stored cases")
+
         case_id = max(cases, default=0) + 1
         case_dir = CASE_UPLOAD_DIR / str(case_id)
         if case_dir.exists():  # остался мусор от прерванной загрузки - id новый, значит папку можно почистить
@@ -257,6 +269,10 @@ async def upload_case(request: Request):
 
     except BadZipFile:
         raise HTTPException(status_code=400, detail="Invalid ZIP archive")  # Return 400 when the request body is not a valid ZIP archive
+    except (RuntimeError, NotImplementedError):
+        # RuntimeError - зашифрованная запись, NotImplementedError - неизвестный
+        # метод сжатия: это проблема содержимого архива, а не сервера (не 500)
+        raise HTTPException(status_code=400, detail="ZIP archive cannot be unpacked (encrypted or unsupported method)")
 
     return {"id": str(case_id), "status": cases[case_id]["status"]}
 
