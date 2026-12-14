@@ -91,23 +91,47 @@ export function GraphView({ graph, onNodeClick, onBackgroundClick }: Props) {
     const nodeStyle = new Map(nodeOptions.map((option) => [String(option.id), { color: option.color, font: option.font }]));
     const edgeStyle = new Map(edgeOptions.map((option) => [String(option.id), { color: option.color, font: option.font }]));
 
+    // что затемнено прямо сейчас: подсветка переключается дельтой,
+    // а не "затемнить всех заново" - иначе стили накапливаются между кликами
+    let dimmedNodes = new Set<string>();
+    let dimmedEdges = new Set<string>();
+
     const restore = (): void => {
-      nodes.update([...nodeStyle].map(([id, style]) => ({ id, ...style })));
-      edges.update([...edgeStyle].map(([id, style]) => ({ id, ...style })));
+      if (dimmedNodes.size === 0 && dimmedEdges.size === 0) return;
+      nodes.update([...dimmedNodes].map((id) => ({ id, ...(nodeStyle.get(id) ?? {}) })));
+      edges.update([...dimmedEdges].map((id) => ({ id, ...(edgeStyle.get(id) ?? {}) })));
+      dimmedNodes = new Set();
+      dimmedEdges = new Set();
     };
 
     // клик по узлу: тускнеет всё, что не связано с ним напрямую
     const highlight = (nodeId: string): void => {
       const keep = new Set<string>([nodeId, ...network.getConnectedNodes(nodeId).map(String)]);
-      const dimmed = graph.nodes.filter((node) => !keep.has(node.id));
-      nodes.update(dimmed.map((node) => ({ id: node.id, color: DIM_NODE, font: { color: DIM_FONT } })));
-
       const keepEdges = new Set(network.getConnectedEdges(nodeId));
-      const dimEdges = graph.edges
+
+      // вернуть яркость: был затемнён прошлым кликом -> попал в новое окружение
+      const relight = [...dimmedNodes].filter((id) => keep.has(id));
+      nodes.update(relight.map((id) => ({ id, ...(nodeStyle.get(id) ?? {}) })));
+
+      // затемнить: не в окружении и ещё не затемнён (повтор не сбрасывает подсветку)
+      const toDim = graph.nodes
+        .filter((node) => !keep.has(node.id) && !dimmedNodes.has(node.id))
+        .map((node) => ({ id: node.id, color: DIM_NODE, font: { color: DIM_FONT } }));
+      nodes.update(toDim);
+
+      const relightEdges = [...dimmedEdges].filter((id) => keepEdges.has(id));
+      edges.update(relightEdges.map((id) => ({ id, ...(edgeStyle.get(id) ?? {}) })));
+
+      const toDimEdges = graph.edges
         .map((_, index) => String(index))
-        .filter((id) => !keepEdges.has(id))
+        .filter((id) => !keepEdges.has(id) && !dimmedEdges.has(id))
         .map((id) => ({ id, color: DIM_EDGE, font: { color: DIM_EDGE_FONT } }));
-      edges.update(dimEdges);
+      edges.update(toDimEdges);
+
+      dimmedNodes = new Set(graph.nodes.filter((node) => !keep.has(node.id)).map((node) => node.id));
+      dimmedEdges = new Set(
+        graph.edges.map((_, index) => String(index)).filter((id) => !keepEdges.has(id)),
+      );
     };
 
     network.on('click', (params: { nodes: string[] }) => {
