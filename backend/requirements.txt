@@ -3,4 +3,5 @@ pydantic==2.14.4
 uvicorn==0.54.0
 # для тестов (TestClient работает через httpx)
 httpx==0.29.0
-pytest==9.2.0scapy==2.8.0  # pcap/pcapng-парсер: Wireshark-дампы как источник кейса
+pytest==9.2.0
+scapy==2.8.0  # pcap/pcapng-парсер: Wireshark-дампы как источник кейса
