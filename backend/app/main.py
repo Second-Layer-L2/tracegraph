@@ -1,6 +1,7 @@
 from app.parsers.cborfile import parse_alert_file, parse_conn_log
 from app.parsers.dnsfile import parse_dns_log
 from app.parsers.groundtruth import extract_entities, parse_ground_truth_file, registrable_domain
+from app.parsers.pcapfile import parse_pcap_file
 from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException, Path, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -75,13 +76,13 @@ def alert_response(case_id: int, alert) -> dict | None:
     }
 
 
-def conn_event_response(index: int, event) -> dict:
+def conn_event_response(index: int, event, source: str = "zeek_conn") -> dict:
     # каждое событие обязано иметь id/source/type (контракт CaseEvent во фронтенде),
     # поле bytes_sent переименовано в bytes, время - ISO 8601
     return {
         "id": event.uid or f"conn-{index}",
         "timestamp": iso_timestamp(event.timestamp),
-        "source": "zeek_conn",
+        "source": source,
         "type": "conn",
         "src_ip": event.src_ip,
         "dst_ip": event.dst_ip,
@@ -94,11 +95,11 @@ def conn_event_response(index: int, event) -> dict:
     }
 
 
-def dns_event_response(index: int, event) -> dict:
+def dns_event_response(index: int, event, source: str = "zeek_dns") -> dict:
     return {
         "id": event.uid or f"dns-{index}",
         "timestamp": iso_timestamp(event.timestamp),
-        "source": "zeek_dns",
+        "source": source,
         "type": "dns",
         "src_ip": event.src_ip,
         "dst_ip": event.dst_ip,
@@ -183,7 +184,7 @@ async def upload_case(request: Request):
                         continue
 
                     extension = FilePath(archive_name).suffix.lower()
-                    if extension not in {".json", ".log"}:
+                    if extension not in {".json", ".log", ".pcap", ".pcapng"}:
                         raise HTTPException(status_code=400, detail="Invalid file extension")  # Return 400 when a file has an unsupported extension
 
                     with archive.open(entry) as source:
@@ -219,6 +220,19 @@ async def upload_case(request: Request):
             if dns_path.is_file():
                 for index, event in enumerate(parse_dns_log(str(dns_path)), start=1):
                     dns_events.append(dns_event_response(index, event))
+
+            # pcap-дампы (Wireshark) - альтернативный источник conn/dns-событий:
+            # соединения агрегируются по 5-тюплу, DNS - по транзакциям запрос->ответ
+            pcap_paths = sorted(
+                path for path in case_dir.iterdir()
+                if path.suffix.lower() in {".pcap", ".pcapng"}
+            )
+            for pcap_path in pcap_paths:
+                pcap_conn, pcap_dns = parse_pcap_file(str(pcap_path))
+                for index, event in enumerate(pcap_conn, start=len(conn_events) + 1):
+                    conn_events.append(conn_event_response(index, event, source="pcap_conn"))
+                for index, event in enumerate(pcap_dns, start=len(dns_events) + 1):
+                    dns_events.append(dns_event_response(index, event, source="pcap_dns"))
 
             events = sorted(conn_events + dns_events, key=lambda event: event["timestamp"])
 

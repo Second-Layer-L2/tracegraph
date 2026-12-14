@@ -14,7 +14,7 @@ export interface Alert {
 export interface CaseEvent {
   id: string;
   timestamp: string;
-  source: 'zeek_dns' | 'zeek_conn';
+  source: 'zeek_dns' | 'zeek_conn' | 'pcap_dns' | 'pcap_conn';
   type: 'dns' | 'conn';
   src_ip: string;
   dst_ip: string;
