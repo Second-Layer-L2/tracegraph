@@ -37,10 +37,44 @@ export function registrableDomain(query: string): string {
   return labels.slice(-2).join('.');
 }
 
+// beacon-период: >=5 conn-событий к одному dst с регулярными интервалами.
+// Возвращает строку вида "≈1m"/"≈30s" или null, если поведение не beacon.
+// Регулярность меряем MAD-ом (медианное отклонение): рваные интервалы - не beacon
+function beaconPeriod(times: number[]): string | null {
+  if (times.length < 5) return null;
+  const intervals: number[] = [];
+  for (let i = 1; i < times.length; i++) {
+    intervals.push((times[i] - times[i - 1]) / 1000);
+  }
+  const sorted = [...intervals].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  const deviations = intervals.map((x) => Math.abs(x - median)).sort((a, b) => a - b);
+  const mad = deviations[Math.floor(deviations.length / 2)];
+  if (median < 5 || median > 3600) return null; // не beacon: слишком часто или редко
+  if (mad > median / 3) return null; // интервалы рваные - это не beacon
+  return median >= 60 ? `≈${Math.round(median / 60)}m` : `≈${Math.round(median)}s`;
+}
+
 export function buildGraph(caseData: CaseData): CaseGraph {
   const nodes: GraphNode[] = [];
   const edges: GraphEdge[] = [];
   const seenNodeIds = new Set<string>();
+
+  // beacon-периоды по dst IP: conn-события группируем и меряем интервалы
+  const connTimesByDst = new Map<string, number[]>();
+  for (const event of caseData.events) {
+    if (event.type !== 'conn') continue;
+    const ms = Date.parse(event.timestamp);
+    if (Number.isNaN(ms)) continue;
+    const list = connTimesByDst.get(event.dst_ip) ?? [];
+    list.push(ms);
+    connTimesByDst.set(event.dst_ip, list);
+  }
+  const beaconByIp = new Map<string, string>();
+  for (const [ip, times] of connTimesByDst) {
+    const period = beaconPeriod(times);
+    if (period) beaconByIp.set(ip, period);
+  }
 
   const addNode = (node: GraphNode): void => {
     if (seenNodeIds.has(node.id)) return;
@@ -48,10 +82,11 @@ export function buildGraph(caseData: CaseData): CaseGraph {
     nodes.push(node);
   };
 
-  // IP-узлы уникальны по Set-у идентификаторов
+  // IP-узлы уникальны по Set-у идентификаторов; beacon-период - второй строкой
   const addIp = (ip: string): string | null => {
     if (!ip) return null;
-    addNode({ id: ipIdOf(ip), label: ip, kind: 'ip' });
+    const period = beaconByIp.get(ip);
+    addNode({ id: ipIdOf(ip), label: period ? `${ip}\n${period}` : ip, kind: 'ip' });
     return ipIdOf(ip);
   };
 
