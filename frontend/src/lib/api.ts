@@ -100,3 +100,19 @@ export interface ScoreResponse {
 export function scoreCase(caseId: string): Promise<ScoreResponse> {
   return request<ScoreResponse>(`/cases/${caseId}/score`, { method: 'POST' });
 }
+
+// ответ backend POST /cases (тот же контракт, что печатает CLI upload)
+export interface CaseCreated {
+  id: string;
+  status: string;
+}
+
+// загрузка zip-бандла кейса с диска: тело запроса - сам файл,
+// backend разворачивает его так же, как архив от CLI
+export function uploadCaseZip(file: File): Promise<CaseCreated> {
+  return request<CaseCreated>('/cases', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/zip' },
+    body: file,
+  });
+}

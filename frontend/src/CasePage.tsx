@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CaseData, Hypothesis, HypothesisStatus } from './types';
 import {
   changeHypothesisStatus,
@@ -7,6 +7,7 @@ import {
   fetchCase,
   linkEvidence,
   unlinkEvidence,
+  uploadCaseZip,
 } from './lib/api';
 import { buildGraph } from './lib/graph';
 import { loadSettings, runDetectors, saveSettings, type DetectorSettings } from './lib/detect';
@@ -40,12 +41,16 @@ export default function CasePage() {
   const [view, setView] = useState<'table' | 'graph'>('table');
   // пороги детекторов: читаются из localStorage один раз при открытии страницы
   const [detectorSettings, setDetectorSettings] = useState<DetectorSettings>(loadSettings);
+  // ненавязчивое сообщение об успехе (загрузка кейса из файла)
+  const [notice, setNotice] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadCase = async (id: string) => {
     const trimmed = id.trim();
     if (!trimmed) return;
     setLoading(true);
     setError(null);
+    setNotice(null);
     try {
       const loaded = await fetchCase(trimmed);
       setData(loaded);
@@ -165,6 +170,22 @@ export default function CasePage() {
       await exportCaseReport(data, artifacts);
     });
 
+  // загрузка zip-бандла с диска: создали кейс на backend - сразу открыли
+  const uploadZip = (file: File) =>
+    run(async () => {
+      const created = await uploadCaseZip(file);
+      setCaseIdInput(created.id);
+      setCaseId(created.id);
+      await loadCase(created.id);
+      setNotice(`Кейс ${created.id} загружен из файла ${file.name}`);
+    });
+
+  const onFilePicked = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) uploadZip(file);
+    event.target.value = ''; // выбор того же файла снова должен срабатывать
+  };
+
   // клик по узлу графа: детали - в inspector, гипотеза - активируется в правой колонке
   const handleGraphNodeClick = (nodeId: string): void => {
     setSelectedNode(nodeId);
@@ -198,10 +219,26 @@ export default function CasePage() {
             onChange={(e) => setCaseIdInput(e.target.value)}
             aria-label="ID кейса"
           />
-          <button className="btn" type="submit" disabled={loading}>
-            Загрузить
+          <button className="btn" type="submit" disabled={loading} title="Открыть кейс по ID">
+            Открыть
           </button>
         </form>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".zip"
+          className="topbar__file"
+          onChange={onFilePicked}
+          aria-label="Zip-бандл кейса"
+        />
+        <button
+          className="btn"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={loading}
+          title="Загрузить zip-бандл кейса с диска (тот же формат, что у CLI upload)"
+        >
+          Загрузить
+        </button>
         {data && <span className="topbar__case mono">{data.id} · {data.status}</span>}
         <div className="topbar__view" role="group" aria-label="Вид событий">
           <button
@@ -233,6 +270,11 @@ export default function CasePage() {
       {error && (
         <div className="banner banner--error" role="alert">
           {error}
+        </div>
+      )}
+      {notice && (
+        <div className="banner banner--ok" role="status">
+          {notice}
         </div>
       )}
       {loading && <div className="banner">Загрузка кейса…</div>}

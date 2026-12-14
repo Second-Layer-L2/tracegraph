@@ -3,10 +3,12 @@ package bundle
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Контракт бандла повторяет то, что реально принимает backend (POST /cases):
@@ -165,5 +167,84 @@ func Pack(folder string) ([]byte, error) {
 		return nil, fmt.Errorf("zip close: %w", err)
 	}
 
+	return buf.Bytes(), nil
+}
+
+// IsCapture reports whether the file name has a wireshark capture extension.
+func IsCapture(name string) bool {
+	return isPcapExtension(name)
+}
+
+// synthesizedAlert mirrors the alert.json contract the backend parses
+// (app.parsers.cborfile.Alert: timestamp, description, severity, src_ip, dst_ip).
+type synthesizedAlert struct {
+	Timestamp   string `json:"timestamp"`
+	Description string `json:"description"`
+	Severity    int    `json:"severity"`
+	SrcIP       string `json:"src_ip"`
+	DstIP       string `json:"dst_ip"`
+}
+
+// buildAlertJSON synthesizes alert.json for a bare capture upload: backend
+// creates the case without it, but the frontend opens only cases with an
+// alert, and a raw pcap has no SIEM alert attached.
+func buildAlertJSON(captureName string) ([]byte, error) {
+	alert := synthesizedAlert{
+		Timestamp:   time.Now().UTC().Format(time.RFC3339),
+		Description: fmt.Sprintf("Capture upload: %s. Attached by CLI: no SIEM alert was provided for this bundle.", captureName),
+		Severity:    5,
+		SrcIP:       "unknown",
+		DstIP:       "unknown",
+	}
+	data, err := json.MarshalIndent(alert, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("marshal alert: %w", err)
+	}
+	return data, nil
+}
+
+// PackCapture zips a bare .pcap/.pcapng file with a synthesized alert.json.
+func PackCapture(capturePath string) ([]byte, error) {
+	if err := checkFile(capturePath); err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("file not found: %s", capturePath)
+		}
+		return nil, err
+	}
+	if !isPcapExtension(capturePath) {
+		return nil, fmt.Errorf("%s is not a .pcap/.pcapng capture", filepath.Base(capturePath))
+	}
+
+	alertData, err := buildAlertJSON(filepath.Base(capturePath))
+	if err != nil {
+		return nil, err
+	}
+
+	buf := new(bytes.Buffer)
+	zw := zip.NewWriter(buf)
+
+	alert, err := zw.Create(RequiredAlert)
+	if err != nil {
+		return nil, fmt.Errorf("zip create %s: %w", RequiredAlert, err)
+	}
+	if _, err := alert.Write(alertData); err != nil {
+		return nil, fmt.Errorf("zip write %s: %w", RequiredAlert, err)
+	}
+
+	captureData, err := os.ReadFile(capturePath)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", filepath.Base(capturePath), err)
+	}
+	capture, err := zw.Create(filepath.Base(capturePath))
+	if err != nil {
+		return nil, fmt.Errorf("zip create %s: %w", filepath.Base(capturePath), err)
+	}
+	if _, err := capture.Write(captureData); err != nil {
+		return nil, fmt.Errorf("zip write %s: %w", filepath.Base(capturePath), err)
+	}
+
+	if err := zw.Close(); err != nil {
+		return nil, fmt.Errorf("zip close: %w", err)
+	}
 	return buf.Bytes(), nil
 }

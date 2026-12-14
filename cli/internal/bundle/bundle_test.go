@@ -3,6 +3,7 @@ package bundle
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -182,6 +183,103 @@ func TestPack(t *testing.T) {
 		}
 		if len(zr.File) != 3 {
 			t.Fatalf("expected 3 files, got %d", len(zr.File))
+		}
+	})
+}
+
+func TestIsCapture(t *testing.T) {
+	for name, want := range map[string]bool{
+		"a.pcap":    true,
+		"a.pcapng":  true,
+		"A.PCAP":    true,
+		"a.zip":     false,
+		"a.log":     false,
+		"pcap":      false,
+		"a.pcap.gz": false,
+	} {
+		if got := IsCapture(name); got != want {
+			t.Errorf("IsCapture(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestPackCapture(t *testing.T) {
+	t.Run("bare pcap becomes a valid bundle", func(t *testing.T) {
+		dir := t.TempDir()
+		capture := filepath.Join(dir, "normal-office.pcap")
+		if err := os.WriteFile(capture, []byte("pcap-bytes"), 0644); err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+
+		data, err := PackCapture(capture)
+		if err != nil {
+			t.Fatalf("PackCapture failed: %v", err)
+		}
+
+		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			t.Fatalf("not a valid zip: %v", err)
+		}
+		if len(zr.File) != 2 {
+			t.Fatalf("expected 2 files, got %d", len(zr.File))
+		}
+
+		names := map[string]bool{}
+		for _, f := range zr.File {
+			names[f.Name] = true
+		}
+		if !names[RequiredAlert] || !names["normal-office.pcap"] {
+			t.Fatalf("zip misses alert.json or capture: %v", names)
+		}
+
+		// alert.json обязан парситься как JSON с числовой severity
+		alertFile, err := zr.Open(RequiredAlert)
+		if err != nil {
+			t.Fatalf("open alert: %v", err)
+		}
+		defer alertFile.Close()
+		var alert struct {
+			Timestamp   string `json:"timestamp"`
+			Description string `json:"description"`
+			Severity    int    `json:"severity"`
+			SrcIP       string `json:"src_ip"`
+			DstIP       string `json:"dst_ip"`
+		}
+		if err := json.NewDecoder(alertFile).Decode(&alert); err != nil {
+			t.Fatalf("alert.json is not valid json: %v", err)
+		}
+		if alert.Severity != 5 {
+			t.Errorf("severity = %d, want 5", alert.Severity)
+		}
+		if alert.Description == "" || alert.Timestamp == "" {
+			t.Errorf("alert.json has empty description/timestamp: %+v", alert)
+		}
+	})
+
+	t.Run("pcapng is accepted", func(t *testing.T) {
+		capture := filepath.Join(t.TempDir(), "dga-nxdomain.pcapng")
+		if err := os.WriteFile(capture, []byte("pcapng-bytes"), 0644); err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+		if _, err := PackCapture(capture); err != nil {
+			t.Fatalf("PackCapture failed: %v", err)
+		}
+	})
+
+	t.Run("non-capture file is rejected", func(t *testing.T) {
+		file := filepath.Join(t.TempDir(), "archive.zip")
+		if err := os.WriteFile(file, []byte("zip-bytes"), 0644); err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+		if _, err := PackCapture(file); err == nil {
+			t.Fatal("expected error, got nil")
+		}
+	})
+
+	t.Run("missing file", func(t *testing.T) {
+		_, err := PackCapture(filepath.Join(t.TempDir(), "nope.pcap"))
+		if err == nil {
+			t.Fatal("expected error, got nil")
 		}
 	})
 }

@@ -19,16 +19,22 @@ Backend URL priority:
 
 ### upload
 
-Upload a case bundle from a folder.
+Upload a case from a folder or a bare wireshark capture.
 
 ```bash
-tracegraph-cli upload <path> [--backend <url>]
+tracegraph-cli upload <folder-or-capture> [--backend <url>]
 ```
 
-The folder must contain:
-- `alert.json` (required)
-- at least one event source: `conn.log`, `dns.log` or a `.pcap`/`.pcapng` capture
-- `ground_truth.json` (optional, needed for scoring)
+Two forms of `<path>`:
+
+1. **Case folder** must contain:
+   - `alert.json` (required)
+   - at least one event source: `conn.log`, `dns.log` or a `.pcap`/`.pcapng` capture
+   - `ground_truth.json` (optional, needed for scoring)
+
+2. **Bare capture** (`some.pcap` / `some.pcapng`): the CLI attaches a
+   synthesized `alert.json` automatically, so the case opens in the web UI
+   even without a SIEM alert.
 
 Examples:
 ```bash
@@ -37,7 +43,13 @@ tracegraph-cli upload ./testdata/case_001
 
 tracegraph-cli upload ../backend/testdata/demo-case_006-pcap/
 # Case created: id=2, status=ready
+
+tracegraph-cli upload ~/Downloads/normal-office.pcap
+# Case created: id=7, status=ready   (alert.json synthesized by CLI)
 ```
+
+Errors go to stderr with exit code 1; a running backend is required
+(`dial tcp ...: connect: connection refused` means the backend is down).
 
 ### status
 
