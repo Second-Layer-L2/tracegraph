@@ -1,4 +1,5 @@
 import type { CaseData, HypothesisStatus } from '../types';
+import type { Artifact } from './detect';
 
 export type NodeKind = 'alert' | 'ip' | 'domain' | 'event' | 'evidence' | 'hypothesis';
 
@@ -37,43 +38,25 @@ export function registrableDomain(query: string): string {
   return labels.slice(-2).join('.');
 }
 
-// beacon-период: >=5 conn-событий к одному dst с регулярными интервалами.
-// Возвращает строку вида "≈1m"/"≈30s" или null, если поведение не beacon.
-// Регулярность меряем MAD-ом (медианное отклонение): рваные интервалы - не beacon
-function beaconPeriod(times: number[]): string | null {
-  if (times.length < 5) return null;
-  const intervals: number[] = [];
-  for (let i = 1; i < times.length; i++) {
-    intervals.push((times[i] - times[i - 1]) / 1000);
-  }
-  const sorted = [...intervals].sort((a, b) => a - b);
-  const median = sorted[Math.floor(sorted.length / 2)];
-  const deviations = intervals.map((x) => Math.abs(x - median)).sort((a, b) => a - b);
-  const mad = deviations[Math.floor(deviations.length / 2)];
-  if (median < 5 || median > 3600) return null; // не beacon: слишком часто или редко
-  if (mad > median / 3) return null; // интервалы рваные - это не beacon
-  return median >= 60 ? `≈${Math.round(median / 60)}m` : `≈${Math.round(median)}s`;
-}
+// детект вынесен в lib/detect.ts: runDetectors(caseData, settings) возвращает
+// артефакты (beacon/dns_tunnel/dga), buildGraph получает их готовым списком и
+// только рисует бейджи - алгоритмы и пороги не дублируются здесь.
 
-export function buildGraph(caseData: CaseData): CaseGraph {
+export function buildGraph(caseData: CaseData, artifacts: Artifact[] = []): CaseGraph {
   const nodes: GraphNode[] = [];
   const edges: GraphEdge[] = [];
   const seenNodeIds = new Set<string>();
 
-  // beacon-периоды по dst IP: conn-события группируем и меряем интервалы
-  const connTimesByDst = new Map<string, number[]>();
-  for (const event of caseData.events) {
-    if (event.type !== 'conn') continue;
-    const ms = Date.parse(event.timestamp);
-    if (Number.isNaN(ms)) continue;
-    const list = connTimesByDst.get(event.dst_ip) ?? [];
-    list.push(ms);
-    connTimesByDst.set(event.dst_ip, list);
-  }
+  // бейджи артефактов: beacon-периоды по IP и подозрительные домены
+  // приходят из панели детекта (настройки аналитика), а не из хардкода
   const beaconByIp = new Map<string, string>();
-  for (const [ip, times] of connTimesByDst) {
-    const period = beaconPeriod(times);
-    if (period) beaconByIp.set(ip, period);
+  const markByDomain = new Map<string, string>();
+  for (const artifact of artifacts) {
+    if (artifact.kind === 'beacon' && artifact.period) {
+      beaconByIp.set(artifact.key.slice('ip:'.length), artifact.period);
+    } else if (artifact.kind === 'dns_tunnel' || artifact.kind === 'dga') {
+      markByDomain.set(artifact.key.slice('domain:'.length), artifact.kind === 'dns_tunnel' ? 'dns-туннель' : 'dga');
+    }
   }
 
   const addNode = (node: GraphNode): void => {
@@ -123,8 +106,11 @@ export function buildGraph(caseData: CaseData): CaseGraph {
     if (event.type === 'dns' && event.query) {
       const reg = registrableDomain(event.query);
       const count = domainCounts.get(reg) ?? 1;
-      const label = count > 1 ? shorten(`${reg} (+${count})`) : shorten(reg);
-      addNode({ id: domainIdOf(reg), label, kind: 'domain' });
+      const mark = markByDomain.get(reg);
+      // предупреждение детектора - второй строкой в подписи домена
+      const base = count > 1 ? `${reg} (+${count})` : reg;
+      const label = mark ? `${base}\n⚠ ${mark}` : base;
+      addNode({ id: domainIdOf(reg), label: shorten(label), kind: 'domain' });
       edges.push({ from: node, to: domainIdOf(reg) });
     }
   }

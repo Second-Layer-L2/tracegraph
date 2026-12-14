@@ -1,0 +1,7 @@
+{
+  "timestamp": "2026-10-12T09:50:00Z",
+  "description": "Host 10.0.0.42 shows anomalous DNS TXT traffic to c2relay.evil.net and periodic outbound connections to 198.51.100.23. Suspected DNS tunneling with C2 beaconing.",
+  "severity": 9,
+  "src_ip": "10.0.0.42",
+  "dst_ip": "198.51.100.23"
+}

@@ -9,10 +9,12 @@ import {
   unlinkEvidence,
 } from './lib/api';
 import { buildGraph } from './lib/graph';
+import { loadSettings, runDetectors, saveSettings, type DetectorSettings } from './lib/detect';
 import { AlertCard } from './components/AlertCard';
 import { EventsTable } from './components/EventsTable';
 import { GraphView } from './components/GraphView';
 import { NodeInspector } from './components/NodeInspector';
+import { DetectorPanel } from './components/DetectorPanel';
 import { HypothesisForm } from './components/HypothesisForm';
 import { HypothesesList } from './components/HypothesesList';
 import { EvidenceList } from './components/EvidenceList';
@@ -35,6 +37,8 @@ export default function CasePage() {
   const [selectedEventIds, setSelectedEventIds] = useState<string[]>([]);
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [view, setView] = useState<'table' | 'graph'>('table');
+  // пороги детекторов: читаются из localStorage один раз при открытии страницы
+  const [detectorSettings, setDetectorSettings] = useState<DetectorSettings>(loadSettings);
 
   const loadCase = async (id: string) => {
     const trimmed = id.trim();
@@ -69,7 +73,32 @@ export default function CasePage() {
       .flatMap((ev) => ev.event_ids),
   );
 
-  const graph = useMemo(() => (data ? buildGraph(data) : null), [data]);
+  // артефакты считаются на каждом изменении данных или порогов - тот же список
+  // виден в панели, идёт в бейджи графа и в inspector
+  const artifacts = useMemo(
+    () => (data ? runDetectors(data, detectorSettings) : []),
+    [data, detectorSettings],
+  );
+
+  const graph = useMemo(
+    () => (data ? buildGraph(data, artifacts) : null),
+    [data, artifacts],
+  );
+
+  const updateDetectorSettings = (next: DetectorSettings): void => {
+    setDetectorSettings(next);
+    saveSettings(next); // применяется сразу, настройки живут в localStorage
+  };
+
+  // клик по артефакту: показать его узел - переключаем вид и открываем inspector
+  const selectArtifactNode = (nodeId: string): void => {
+    setView('graph');
+    setSelectedNode(nodeId);
+  };
+
+  // все события артефакта - в буфер доказательств (без дубликатов)
+  const addArtifactEvents = (eventIds: string[]): void =>
+    setSelectedEventIds((prev) => [...new Set([...prev, ...eventIds])]);
 
   // все обработчики идут через API и обновляют стейт ответом сервера
   const run = (action: () => Promise<void>) => {
@@ -194,6 +223,13 @@ export default function CasePage() {
         <main className="layout">
           <div className="col">
             <AlertCard alert={data.alert} />
+            <DetectorPanel
+              settings={detectorSettings}
+              onChange={updateDetectorSettings}
+              artifacts={artifacts}
+              onSelectNode={selectArtifactNode}
+              onAddEvents={addArtifactEvents}
+            />
             {view === 'table' ? (
               <EventsTable
                 events={data.events}
@@ -213,6 +249,7 @@ export default function CasePage() {
                   <NodeInspector
                     nodeId={selectedNode}
                     data={data}
+                    artifacts={artifacts}
                     selectedEventIds={selectedEventIds}
                     onClose={() => setSelectedNode(null)}
                     onActivateHypothesis={setActiveId}

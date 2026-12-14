@@ -1,11 +1,15 @@
 import { useMemo, type ReactNode } from 'react';
 import type { CaseData, CaseEvent } from '../types';
+import type { Artifact } from '../lib/detect';
+import { ARTIFACT_KIND_LABELS } from '../lib/detect';
 import { registrableDomain } from '../lib/graph';
 import './NodeInspector.css';
 
 interface Props {
   nodeId: string | null; // сырой id узла графа: 'event:Cabc123', 'ip:8.8.8.8', 'domain:evil.net', ...
   data: CaseData;
+  // артефакты из панели детекта - чтобы показывать бейджи и причины прямо в деталях узла
+  artifacts?: Artifact[];
   selectedEventIds: string[];
   onClose: () => void;
   onActivateHypothesis: (id: string) => void;
@@ -49,7 +53,26 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-export function NodeInspector({ nodeId, data, selectedEventIds, onClose, onActivateHypothesis, onToggleEvent }: Props) {
+// детект этого узла (если детектор что-то нашёл): бейдж + счёт + причины
+function DetectRows({ artifacts, keyOf }: { artifacts?: Artifact[]; keyOf: string }) {
+  const artifact = artifacts?.find((item) => item.key === keyOf);
+  if (!artifact) return null;
+  return (
+    <>
+      <Row
+        label="детект"
+        value={`${ARTIFACT_KIND_LABELS[artifact.kind]}${artifact.period ? ` ${artifact.period}` : ''} · score ${artifact.score}`}
+      />
+      <div className="inspector__detect">
+        {artifact.reasons.map((reason) => (
+          <div key={reason}>{reason}</div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function NodeInspector({ nodeId, data, artifacts, selectedEventIds, onClose, onActivateHypothesis, onToggleEvent }: Props) {
   const parsed = useMemo(() => {
     if (!nodeId) return null;
     const index = nodeId.indexOf(':');
@@ -114,6 +137,7 @@ export function NodeInspector({ nodeId, data, selectedEventIds, onClose, onActiv
           {roles && <Row label="роль" value={roles} />}
           <Row label="события" value={`${conn.length} conn · ${dns.length} dns`} />
           <Row label="исходящий трафик" value={fmtBytes(totalBytes)} />
+          <DetectRows artifacts={artifacts} keyOf={`ip:${raw}`} />
           <div className="inspector__list">
             {related.map((event) => (
               <div
@@ -142,6 +166,7 @@ export function NodeInspector({ nodeId, data, selectedEventIds, onClose, onActiv
           <Row label="регистрируемый" value={raw} />
           <Row label="запросов" value={queries.length} />
           {nxdomain > 0 && <Row label="NXDOMAIN" value={`${nxdomain} из ${queries.length}`} />}
+          <DetectRows artifacts={artifacts} keyOf={`domain:${raw}`} />
           <div className="inspector__list">
             {queries.map((event) => (
               <div
@@ -205,7 +230,7 @@ export function NodeInspector({ nodeId, data, selectedEventIds, onClose, onActiv
     }
 
     return null;
-  }, [parsed, data, selectedEventIds, onToggleEvent, onActivateHypothesis]);
+  }, [parsed, data, artifacts, selectedEventIds, onToggleEvent, onActivateHypothesis]);
 
   if (!nodeId) {
     return (
