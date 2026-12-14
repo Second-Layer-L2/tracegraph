@@ -58,6 +58,9 @@ export default function CasePage() {
       setSelectedEventIds([]);
       setSelectedNode(null);
       localStorage.setItem('tracegraph.caseId', trimmed);
+      // URL синхронен с открытым кейсом: ссылку можно скопировать,
+      // reload после рестарта снова откроет этот же кейс (?case=N)
+      window.history.replaceState(null, '', `?case=${encodeURIComponent(trimmed)}`);
     } catch (loadError) {
       setData(null);
       setError(loadError instanceof Error ? loadError.message : String(loadError));
