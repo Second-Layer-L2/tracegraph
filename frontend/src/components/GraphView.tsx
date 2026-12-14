@@ -30,14 +30,17 @@ const DIM_EDGE_FONT = '#21262d';
 
 interface Props {
   graph: CaseGraph;
+  // выбранные события (буфер evidence) - подсвечиваются золотым свечением
+  selectedEventIds?: string[];
   // клик по узлу: id вида 'event:Cabc123', 'ip:8.8.8.8', 'hyp:hyp-1', ...
   onNodeClick?: (rawNodeId: string) => void;
   // клик по пустому месту канваса - снять подсветку и закрыть детали
   onBackgroundClick?: () => void;
 }
 
-export function GraphView({ graph, onNodeClick, onBackgroundClick }: Props) {
+export function GraphView({ graph, selectedEventIds, onNodeClick, onBackgroundClick }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const applyMarksRef = useRef<((ids: string[]) => void) | null>(null);
 
   // последние колбэки - в ref: родитель пересоздаёт их на каждый рендер,
   // но это не должно пересоздавать vis-сеть (иначе физика перезапускается).
@@ -87,14 +90,49 @@ export function GraphView({ graph, onNodeClick, onBackgroundClick }: Props) {
       physics: { solver: 'forceAtlas2Based', forceAtlas2Based: { gravitationalConstant: -40 } },
     });
 
-    // исходные стили - чтобы снять подсветку без пересборки графа
-    const nodeStyle = new Map(nodeOptions.map((option) => [String(option.id), { color: option.color, font: option.font }]));
+    // исходные стили - чтобы снять подсветку без пересборки графа;
+    // shadow - в базе: свечение буфера переживает restore()/highlight()
+    type NodeBaseStyle = { color: Node['color']; font: Node['font']; shadow?: Node['shadow'] };
+    const nodeStyle = new Map<string, NodeBaseStyle>(
+      nodeOptions.map((option) => [String(option.id), { color: option.color, font: option.font }]),
+    );
     const edgeStyle = new Map(edgeOptions.map((option) => [String(option.id), { color: option.color, font: option.font }]));
 
     // что затемнено прямо сейчас: подсветка переключается дельтой,
     // а не "затемнить всех заново" - иначе стили накапливаются между кликами
     let dimmedNodes = new Set<string>();
     let dimmedEdges = new Set<string>();
+
+    // золотое свечение событий из буфера evidence: мутируем базу nodeStyle,
+    // чтобы restore()/highlight() всегда возвращали актуальный вид.
+    // дим не трогает поле shadow, поэтому свечение видно и сквозь приглушение
+    const GOLD = '#bf8700';
+    const NO_SHADOW = { color: 'rgba(0,0,0,0)', size: 0, x: 0, y: 0 };
+    const eventNodeIds = new Set(graph.nodes.filter((node) => node.kind === 'event').map((node) => node.id));
+    const originalNodeStyle = new Map(nodeOptions.map((option) => [String(option.id), { color: option.color, font: option.font }]));
+    const marked = new Set<string>();
+
+    const applyMarks = (selected: string[]): void => {
+      const next = new Set(selected.map((raw) => `event:${raw}`).filter((id) => eventNodeIds.has(id)));
+      const changed = [...marked].filter((id) => !next.has(id)).concat([...next].filter((id) => !marked.has(id)));
+      for (const id of changed) {
+        const orig = originalNodeStyle.get(id);
+        if (!orig) continue;
+        const isMarked = next.has(id);
+        const style = {
+          color: isMarked ? { ...orig.color, border: GOLD } : orig.color,
+          font: orig.font,
+          shadow: isMarked ? { color: GOLD, size: 10, x: 0, y: 0 } : NO_SHADOW,
+        };
+        nodeStyle.set(id, { color: style.color, font: style.font, shadow: style.shadow });
+        // на затемнённых узлах цвет и шрифт принадлежат диму - меняем только свечение
+        if (!dimmedNodes.has(id)) nodes.update([{ id, ...style }]);
+        else nodes.update([{ id, shadow: style.shadow }]);
+      }
+      marked.clear();
+      next.forEach((id) => marked.add(id));
+    };
+    applyMarksRef.current = applyMarks;
 
     const restore = (): void => {
       if (dimmedNodes.size === 0 && dimmedEdges.size === 0) return;
@@ -150,6 +188,11 @@ export function GraphView({ graph, onNodeClick, onBackgroundClick }: Props) {
     };
     // сеть живёт, пока не сменится кейс: колбэки читаются из handlersRef
   }, [graph]);
+
+  // свечение буфера: применяется после создания сети и при каждом изменении выбора
+  useEffect(() => {
+    applyMarksRef.current?.(selectedEventIds ?? []);
+  }, [selectedEventIds, graph]);
 
   return (
     <section className="panel" aria-label="Graph">

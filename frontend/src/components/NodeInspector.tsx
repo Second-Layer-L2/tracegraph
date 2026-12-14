@@ -116,7 +116,10 @@ export function NodeInspector({ nodeId, data, selectedEventIds, onClose, onActiv
           <Row label="исходящий трафик" value={fmtBytes(totalBytes)} />
           <div className="inspector__list">
             {related.map((event) => (
-              <div key={event.id} className="inspector__line">
+              <div
+                key={event.id}
+                className={`inspector__line ${selectedEventIds.includes(event.id) ? 'is-selected' : ''}`}
+              >
                 <span className="mono">
                   {fmtTime(event.timestamp).slice(11, 19)} {event.type === 'dns' ? event.query : `${event.dst_ip}:${event.dst_port ?? ''}`}
                 </span>
@@ -141,7 +144,10 @@ export function NodeInspector({ nodeId, data, selectedEventIds, onClose, onActiv
           {nxdomain > 0 && <Row label="NXDOMAIN" value={`${nxdomain} из ${queries.length}`} />}
           <div className="inspector__list">
             {queries.map((event) => (
-              <div key={event.id} className="inspector__line">
+              <div
+                key={event.id}
+                className={`inspector__line ${selectedEventIds.includes(event.id) ? 'is-selected' : ''}`}
+              >
                 <span className="mono">
                   {event.query} · {event.qtype} · {event.rcode}
                 </span>
@@ -217,6 +223,11 @@ export function NodeInspector({ nodeId, data, selectedEventIds, onClose, onActiv
       <div className="inspector__head">
         <span className="inspector__kind">{KIND_LABELS[parsed?.kind ?? ''] ?? parsed?.kind}</span>
         <span className="inspector__id mono">{parsed?.raw}</span>
+        {selectedEventIds.length > 0 && (
+          <span className="inspector__buffer mono">
+            в буфере: {selectedEventIds.length}
+          </span>
+        )}
         <button className="btn btn--small" onClick={onClose} aria-label="Закрыть панель">
           ×
         </button>

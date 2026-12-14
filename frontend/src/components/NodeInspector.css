@@ -91,3 +91,27 @@
   margin: 0;
   font-size: 12px;
 }
+
+/* буфер evidence: сколько событий выбрано кнопкой "в доказательства" */
+.inspector__buffer {
+  font-size: 11px;
+  color: #bf8700;
+  border: 1px solid #bf8700;
+  border-radius: 10px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
+/* строка события из списка - если оно уже в буфере */
+.inspector__line.is-selected {
+  background: rgba(191, 135, 0, 0.1);
+  box-shadow: inset 2px 0 0 #bf8700;
+  padding-left: 6px;
+}
+
+/* кнопка "убрать из доказательств" - активное состояние */
+.inspector .btn.is-active {
+  color: #bf8700;
+  border-color: #bf8700;
+  background: rgba(191, 135, 0, 0.12);
+}

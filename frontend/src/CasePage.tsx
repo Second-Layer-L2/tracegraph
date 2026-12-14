@@ -206,6 +206,7 @@ export default function CasePage() {
                 <>
                   <GraphView
                     graph={graph}
+                    selectedEventIds={selectedEventIds}
                     onNodeClick={handleGraphNodeClick}
                     onBackgroundClick={handleGraphBackgroundClick}
                   />
