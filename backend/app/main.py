@@ -1,5 +1,6 @@
 from app.parsers.cborfile import parse_alert_file, parse_conn_log
 from app.parsers.dnsfile import parse_dns_log
+from app.parsers.groundtruth import extract_entities, parse_ground_truth_file, registrable_domain
 from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException, Path, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,7 +29,7 @@ app.add_middleware(
 )
 
 # кейс 1 - встроенная заглушка для проверки живости API
-cases = {1: {"id": "1", "status": "done", "alert": None, "events": [], "hypotheses": [], "evidence": []}}
+cases = {1: {"id": "1", "status": "done", "alert": None, "events": [], "hypotheses": [], "evidence": [], "ground_truth": None}}
 
 
 # ---------- помощники для выравнивания ответов с контрактом фронтенда ----------
@@ -221,6 +222,9 @@ async def upload_case(request: Request):
 
             events = sorted(conn_events + dns_events, key=lambda event: event["timestamp"])
 
+            # ground_truth.json не обязателен: битый/отсутствующий = None, кейс всё равно создаётся
+            ground_truth = parse_ground_truth_file(str(case_dir / "ground_truth.json"))
+
         except Exception:
             if case_id not in cases:
                 rmtree(case_dir)
@@ -234,6 +238,7 @@ async def upload_case(request: Request):
             "events": events,
             "hypotheses": [],
             "evidence": [],
+            "ground_truth": ground_truth.model_dump() if ground_truth else None,
         }
 
     except BadZipFile:
@@ -323,3 +328,73 @@ async def unlink_evidence(case_id: int = Path(title="Case ID", gt=0), hypothesis
     if evidence_id in hypothesis["evidence_ids"]:
         hypothesis["evidence_ids"].remove(evidence_id)
     return hypothesis
+
+
+# ---------- скоринг расследования по ground truth ----------
+
+def investigation_entities(case: dict) -> set[str]:
+    # сущности, которые аналитик уже "покрыл": IP/домены событий из evidence
+    # плюс индикаторы из текстов гипотез. Эвристика, не LLM.
+    covered = set()
+    events_by_id = {event["id"]: event for event in case["events"]}
+
+    for evidence in case["evidence"]:
+        for event_id in evidence["event_ids"]:
+            event = events_by_id.get(event_id)
+            if event is None:
+                continue
+            covered.add(event["src_ip"])
+            covered.add(event["dst_ip"])
+            query = event.get("query")
+            if query:
+                covered.add(query)
+                covered.add(registrable_domain(query))
+
+    for hypothesis in case["hypotheses"]:
+        ips, domains = extract_entities(f'{hypothesis["title"]} {hypothesis["description"]}')
+        covered |= ips
+        covered |= {registrable_domain(domain) for domain in domains}
+
+    return covered
+
+
+@app.post("/cases/{case_id}/score", summary="Score the investigation against ground truth")
+async def score_case(case_id: int = Path(title="Case ID", gt=0)):
+
+    case = get_case_or_404(case_id)
+    ground_truth = case.get("ground_truth")
+    if not ground_truth:
+        raise HTTPException(status_code=404, detail="Case has no ground truth")
+
+    facts = ground_truth["facts"]
+    expected = ground_truth["verdict"]
+    statuses = {hypothesis["status"] for hypothesis in case["hypotheses"]}
+
+    # вывод аналитика согласован с ground truth:
+    # true_positive - есть подтверждённая гипотеза, false_positive - есть опровергнутая
+    agreed = (expected == "true_positive" and "Supported" in statuses) or (
+        expected == "false_positive" and "Rejected" in statuses
+    )
+
+    covered = investigation_entities(case)
+    matched, missed = [], []
+    for fact in facts:
+        ips, domains = extract_entities(fact)
+        entities = ips | {registrable_domain(domain) for domain in domains}
+        # факт без индикаторов засчитывается через согласованность вердикта:
+        # "правильный вывод" закрывает текстовые факты
+        if not entities:
+            (matched if agreed else missed).append(fact)
+        elif entities & covered:
+            matched.append(fact)
+        else:
+            missed.append(fact)
+
+    return {
+        "expected": expected,
+        "verdict_agreed": agreed,
+        "investigated": bool(case["hypotheses"] or case["evidence"]),
+        "score": round(len(matched) / len(facts) * 100) if facts else 0,
+        "matched_facts": matched,
+        "missed_facts": missed,
+    }
