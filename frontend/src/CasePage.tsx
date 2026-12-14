@@ -12,6 +12,7 @@ import { buildGraph } from './lib/graph';
 import { AlertCard } from './components/AlertCard';
 import { EventsTable } from './components/EventsTable';
 import { GraphView } from './components/GraphView';
+import { NodeInspector } from './components/NodeInspector';
 import { HypothesisForm } from './components/HypothesisForm';
 import { HypothesesList } from './components/HypothesesList';
 import { EvidenceList } from './components/EvidenceList';
@@ -32,6 +33,7 @@ export default function CasePage() {
   const [loading, setLoading] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selectedEventIds, setSelectedEventIds] = useState<string[]>([]);
+  const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [view, setView] = useState<'table' | 'graph'>('table');
 
   const loadCase = async (id: string) => {
@@ -44,6 +46,7 @@ export default function CasePage() {
       setData(loaded);
       setActiveId(loaded.hypotheses[0]?.id ?? null);
       setSelectedEventIds([]);
+      setSelectedNode(null);
       localStorage.setItem('tracegraph.caseId', trimmed);
     } catch (loadError) {
       setData(null);
@@ -124,17 +127,19 @@ export default function CasePage() {
       );
     });
 
-  // клик по узлу графа: гипотеза -> активировать в правой колонке
-  const handleGraphNodeClick = (nodeId: string): boolean => {
+  // клик по узлу графа: детали - в inspector, гипотеза - активируется в правой колонке
+  const handleGraphNodeClick = (nodeId: string): void => {
+    setSelectedNode(nodeId);
     if (nodeId.startsWith('hyp:')) {
       const rawId = nodeId.slice('hyp:'.length);
       if (data?.hypotheses.some((h) => h.id === rawId)) {
         setActiveId(rawId);
-        return true;
       }
     }
-    return false;
   };
+
+  // клик по фону канваса - снять подсветку и закрыть детали
+  const handleGraphBackgroundClick = (): void => setSelectedNode(null);
 
   return (
     <div className="page">
@@ -197,7 +202,23 @@ export default function CasePage() {
                 onToggle={toggleEvent}
               />
             ) : (
-              graph && <GraphView graph={graph} onNodeClick={handleGraphNodeClick} />
+              graph && (
+                <>
+                  <GraphView
+                    graph={graph}
+                    onNodeClick={handleGraphNodeClick}
+                    onBackgroundClick={handleGraphBackgroundClick}
+                  />
+                  <NodeInspector
+                    nodeId={selectedNode}
+                    data={data}
+                    selectedEventIds={selectedEventIds}
+                    onClose={() => setSelectedNode(null)}
+                    onActivateHypothesis={setActiveId}
+                    onToggleEvent={toggleEvent}
+                  />
+                </>
+              )
             )}
           </div>
 
