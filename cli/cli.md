@@ -26,15 +26,17 @@ tracegraph-cli upload <path> [--backend <url>]
 ```
 
 The folder must contain:
-- `alert.json`
-- `dns.log`
-- `conn.log`
-- `ground_truth.json`
+- `alert.json` (required)
+- at least one event source: `conn.log`, `dns.log` or a `.pcap`/`.pcapng` capture
+- `ground_truth.json` (optional, needed for scoring)
 
-Example:
+Examples:
 ```bash
 tracegraph-cli upload ./testdata/case_001
-# Case created: id=abc-123, status=processing
+# Case created: id=abc-123, status=ready
+
+tracegraph-cli upload ../backend/testdata/demo-case_006-pcap/
+# Case created: id=2, status=ready
 ```
 
 ### status

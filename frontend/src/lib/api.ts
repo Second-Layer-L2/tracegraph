@@ -86,3 +86,17 @@ export function unlinkEvidence(caseId: string, hypothesisId: string, evidenceId:
     method: 'DELETE',
   });
 }
+
+// форма ответа backend POST /cases/{id}/score
+export interface ScoreResponse {
+  expected: 'true_positive' | 'false_positive';
+  verdict_agreed: boolean;
+  investigated: boolean;
+  score: number;
+  matched_facts: string[];
+  missed_facts: string[];
+}
+
+export function scoreCase(caseId: string): Promise<ScoreResponse> {
+  return request<ScoreResponse>(`/cases/${caseId}/score`, { method: 'POST' });
+}

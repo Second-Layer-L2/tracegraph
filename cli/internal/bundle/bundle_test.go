@@ -8,12 +8,15 @@ import (
 	"testing"
 )
 
-// writeValidBundle creates a temp dir with all RequiredFiles filled with dummy data.
-func writeValidBundle(t *testing.T) string {
+// writeBundle creates a temp dir with the named files filled with dummy data.
+func writeBundle(t *testing.T, names ...string) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, name := range RequiredFiles {
+	for _, name := range names {
 		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
 		if err := os.WriteFile(path, []byte("dummy"), 0644); err != nil {
 			t.Fatalf("write %s: %v", name, err)
 		}
@@ -21,9 +24,33 @@ func writeValidBundle(t *testing.T) string {
 	return dir
 }
 
+func writeValidZeekBundle(t *testing.T) string {
+	t.Helper()
+	return writeBundle(t, RequiredAlert, "conn.log", "dns.log", "ground_truth.json")
+}
+
+func writeValidPcapBundle(t *testing.T) string {
+	t.Helper()
+	return writeBundle(t, RequiredAlert, "ground_truth.json", "mixed-c2-session.pcap")
+}
+
 func TestValidate(t *testing.T) {
-	t.Run("valid folder", func(t *testing.T) {
-		dir := writeValidBundle(t)
+	t.Run("valid folder with zeek logs", func(t *testing.T) {
+		dir := writeValidZeekBundle(t)
+		if err := Validate(dir); err != nil {
+			t.Fatalf("expected nil, got %v", err)
+		}
+	})
+
+	t.Run("valid folder with pcap capture only", func(t *testing.T) {
+		dir := writeValidPcapBundle(t)
+		if err := Validate(dir); err != nil {
+			t.Fatalf("expected nil, got %v", err)
+		}
+	})
+
+	t.Run("valid folder with pcapng capture", func(t *testing.T) {
+		dir := writeBundle(t, RequiredAlert, "dga-nxdomain.pcapng")
 		if err := Validate(dir); err != nil {
 			t.Fatalf("expected nil, got %v", err)
 		}
@@ -46,9 +73,23 @@ func TestValidate(t *testing.T) {
 		}
 	})
 
-	t.Run("missing file", func(t *testing.T) {
-		dir := writeValidBundle(t)
-		if err := os.Remove(filepath.Join(dir, "alert.json")); err != nil {
+	t.Run("missing alert.json", func(t *testing.T) {
+		dir := writeValidZeekBundle(t)
+		if err := os.Remove(filepath.Join(dir, RequiredAlert)); err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+		err := Validate(dir)
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+		if got := err.Error(); got != "missing file: alert.json" {
+			t.Fatalf("unexpected message: %s", got)
+		}
+	})
+
+	t.Run("empty alert.json", func(t *testing.T) {
+		dir := writeValidZeekBundle(t)
+		if err := os.WriteFile(filepath.Join(dir, RequiredAlert), []byte{}, 0644); err != nil {
 			t.Fatalf("setup: %v", err)
 		}
 		if err := Validate(dir); err == nil {
@@ -56,42 +97,91 @@ func TestValidate(t *testing.T) {
 		}
 	})
 
-	t.Run("empty file", func(t *testing.T) {
-		dir := writeValidBundle(t)
-		if err := os.WriteFile(filepath.Join(dir, "alert.json"), []byte{}, 0644); err != nil {
+	t.Run("no event sources", func(t *testing.T) {
+		dir := writeBundle(t, RequiredAlert, "ground_truth.json")
+		err := Validate(dir)
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+		if got := err.Error(); got != "no event sources: need conn.log, dns.log or a .pcap/.pcapng capture" {
+			t.Fatalf("unexpected message: %s", got)
+		}
+	})
+
+	t.Run("empty ground truth is rejected", func(t *testing.T) {
+		dir := writeValidZeekBundle(t)
+		if err := os.WriteFile(filepath.Join(dir, "ground_truth.json"), []byte{}, 0644); err != nil {
 			t.Fatalf("setup: %v", err)
 		}
 		if err := Validate(dir); err == nil {
 			t.Fatal("expected error, got nil")
+		}
+	})
+
+	t.Run("ground truth can be absent", func(t *testing.T) {
+		dir := writeBundle(t, RequiredAlert, "conn.log")
+		if err := Validate(dir); err != nil {
+			t.Fatalf("expected nil, got %v", err)
 		}
 	})
 }
 
 func TestPack(t *testing.T) {
-	data, err := Pack("../../testdata/case_001")
-	if err != nil {
-		t.Fatalf("Pack failed: %v", err)
-	}
-	if len(data) == 0 {
-		t.Fatal("Pack returned empty data")
-	}
-
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		t.Fatalf("not a valid zip: %v", err)
-	}
-
-	if len(zr.File) != len(RequiredFiles) {
-		t.Fatalf("expected %d files, got %d", len(RequiredFiles), len(zr.File))
-	}
-
-	names := make(map[string]bool)
-	for _, f := range zr.File {
-		names[f.Name] = true
-	}
-	for _, want := range RequiredFiles {
-		if !names[want] {
-			t.Errorf("missing %s in zip", want)
+	t.Run("zeek bundle", func(t *testing.T) {
+		dir := writeValidZeekBundle(t)
+		data, err := Pack(dir)
+		if err != nil {
+			t.Fatalf("Pack failed: %v", err)
 		}
-	}
+		if len(data) == 0 {
+			t.Fatal("Pack returned empty data")
+		}
+
+		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			t.Fatalf("not a valid zip: %v", err)
+		}
+		if len(zr.File) != 4 {
+			t.Fatalf("expected 4 files, got %d", len(zr.File))
+		}
+	})
+
+	t.Run("pcap bundle packs the capture", func(t *testing.T) {
+		dir := writeValidPcapBundle(t)
+		data, err := Pack(dir)
+		if err != nil {
+			t.Fatalf("Pack failed: %v", err)
+		}
+
+		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			t.Fatalf("not a valid zip: %v", err)
+		}
+
+		names := make(map[string]bool)
+		for _, f := range zr.File {
+			names[f.Name] = true
+		}
+		for _, want := range []string{RequiredAlert, "ground_truth.json", "mixed-c2-session.pcap"} {
+			if !names[want] {
+				t.Errorf("missing %s in zip", want)
+			}
+		}
+	})
+
+	t.Run("several captures and no ground truth", func(t *testing.T) {
+		dir := writeBundle(t, RequiredAlert, "beacon-60s.pcap", "dga-nxdomain.pcapng")
+		data, err := Pack(dir)
+		if err != nil {
+			t.Fatalf("Pack failed: %v", err)
+		}
+
+		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			t.Fatalf("not a valid zip: %v", err)
+		}
+		if len(zr.File) != 3 {
+			t.Fatalf("expected 3 files, got %d", len(zr.File))
+		}
+	})
 }

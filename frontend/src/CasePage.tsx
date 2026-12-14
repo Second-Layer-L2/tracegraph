@@ -10,6 +10,7 @@ import {
 } from './lib/api';
 import { buildGraph } from './lib/graph';
 import { loadSettings, runDetectors, saveSettings, type DetectorSettings } from './lib/detect';
+import { exportCaseReport } from './lib/report';
 import { AlertCard } from './components/AlertCard';
 import { EventsTable } from './components/EventsTable';
 import { GraphView } from './components/GraphView';
@@ -156,6 +157,14 @@ export default function CasePage() {
       );
     });
 
+  // экспорт отчёта: берём кейс + артефакты с текущими порогами детекторов,
+  // скоринг backend подтягивает сам (если ground truth нет - секция пропускается)
+  const exportReport = () =>
+    run(async () => {
+      if (!data) return;
+      await exportCaseReport(data, artifacts);
+    });
+
   // клик по узлу графа: детали - в inspector, гипотеза - активируется в правой колонке
   const handleGraphNodeClick = (nodeId: string): void => {
     setSelectedNode(nodeId);
@@ -210,6 +219,15 @@ export default function CasePage() {
             Граф
           </button>
         </div>
+        {data && (
+          <button
+            className="btn topbar__export"
+            onClick={exportReport}
+            title="Скачать расследование в Markdown: гипотезы, evidence, артефакты, скоринг"
+          >
+            Экспорт
+          </button>
+        )}
       </header>
 
       {error && (
