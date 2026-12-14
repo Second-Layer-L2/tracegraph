@@ -29,6 +29,14 @@ const evidenceIdOf = (rawId: string): string => `evidence:${rawId}`;
 const ipIdOf = (ip: string): string => `ip:${ip}`;
 const domainIdOf = (domain: string): string => `domain:${domain}`;
 
+// регистрируемый домен: последние две метки ("k7fp2.dnsflick.net" -> "dnsflick.net").
+// упрощение: .co.uk и прочие публичные суффиксы не учитываем - для демо хватает двух меток
+export function registrableDomain(query: string): string {
+  const labels = query.toLowerCase().replace(/\.$/, '').split('.');
+  if (labels.length <= 2) return labels.join('.');
+  return labels.slice(-2).join('.');
+}
+
 export function buildGraph(caseData: CaseData): CaseGraph {
   const nodes: GraphNode[] = [];
   const edges: GraphEdge[] = [];
@@ -47,7 +55,17 @@ export function buildGraph(caseData: CaseData): CaseGraph {
     return ipIdOf(ip);
   };
 
-  // 1. alert - точка входа расследования
+  // 1. подсчёт запросов на каждый регистрируемый домен,
+  //    чтобы показать нагрузку прямо в подписи узла
+  const domainCounts = new Map<string, number>();
+  for (const event of caseData.events) {
+    if (event.type === 'dns' && event.query) {
+      const reg = registrableDomain(event.query);
+      domainCounts.set(reg, (domainCounts.get(reg) ?? 0) + 1);
+    }
+  }
+
+  // 2. alert - точка входа расследования
   addNode({ id: 'alert', label: shorten(caseData.alert.title), kind: 'alert' });
   const alertSrcId = addIp(caseData.alert.src_ip);
   if (alertSrcId) edges.push({ from: 'alert', to: alertSrcId, label: 'src' });
@@ -56,7 +74,7 @@ export function buildGraph(caseData: CaseData): CaseGraph {
   // события, существующие в кейсе, - чтобы не строить рёбра в никуда
   const knownEventIds = new Set(caseData.events.map((event) => event.id));
 
-  // 2. события: ip(src) -> событие -> ip(dst); dns-события ведут к домену
+  // 3. события: ip(src) -> событие -> ip(dst); dns-события ведут к агрегированному домену
   for (const event of caseData.events) {
     const node = eventIdOf(event.id);
     addNode({ id: node, label: eventLabel(event), kind: 'event' });
@@ -68,12 +86,15 @@ export function buildGraph(caseData: CaseData): CaseGraph {
     if (dstId) edges.push({ from: node, to: dstId });
 
     if (event.type === 'dns' && event.query) {
-      addNode({ id: domainIdOf(event.query), label: shorten(event.query), kind: 'domain' });
-      edges.push({ from: node, to: domainIdOf(event.query) });
+      const reg = registrableDomain(event.query);
+      const count = domainCounts.get(reg) ?? 1;
+      const label = count > 1 ? shorten(`${reg} (+${count})`) : shorten(reg);
+      addNode({ id: domainIdOf(reg), label, kind: 'domain' });
+      edges.push({ from: node, to: domainIdOf(reg) });
     }
   }
 
-  // 3. доказательства - к своим событиям
+  // 4. доказательства - к своим событиям
   for (const evidence of caseData.evidence) {
     const node = evidenceIdOf(evidence.id);
     addNode({ id: node, label: shorten(evidence.description || evidence.id), kind: 'evidence' });
@@ -84,7 +105,7 @@ export function buildGraph(caseData: CaseData): CaseGraph {
     }
   }
 
-  // 4. гипотезы - опираются на доказательства
+  // 5. гипотезы - опираются на доказательства
   for (const hypothesis of caseData.hypotheses) {
     addNode({
       id: `hyp:${hypothesis.id}`,
