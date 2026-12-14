@@ -39,6 +39,14 @@ interface Props {
 export function GraphView({ graph, onNodeClick, onBackgroundClick }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // последние колбэки - в ref: родитель пересоздаёт их на каждый рендер,
+  // но это не должно пересоздавать vis-сеть (иначе физика перезапускается).
+  // обновление в эффекте без зависимостей - свежие колбэки после каждого рендера
+  const handlersRef = useRef({ onNodeClick, onBackgroundClick });
+  useEffect(() => {
+    handlersRef.current = { onNodeClick, onBackgroundClick };
+  });
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -106,17 +114,18 @@ export function GraphView({ graph, onNodeClick, onBackgroundClick }: Props) {
       const nodeId = params.nodes?.[0];
       if (!nodeId) {
         restore();
-        onBackgroundClick?.();
+        handlersRef.current.onBackgroundClick?.();
         return;
       }
       highlight(nodeId);
-      onNodeClick?.(nodeId);
+      handlersRef.current.onNodeClick?.(nodeId);
     });
 
     return () => {
       network.destroy();
     };
-  }, [graph, onNodeClick, onBackgroundClick]);
+    // сеть живёт, пока не сменится кейс: колбэки читаются из handlersRef
+  }, [graph]);
 
   return (
     <section className="panel" aria-label="Graph">
