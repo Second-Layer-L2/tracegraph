@@ -39,25 +39,15 @@ export function registrableDomain(query: string): string {
 }
 
 // детект вынесен в lib/detect.ts: runDetectors(caseData, settings) возвращает
-// артефакты (beacon/dns_tunnel/dga), buildGraph получает их готовым списком и
-// только рисует бейджи - алгоритмы и пороги не дублируются здесь.
+// артефакты (beacon/dns_tunnel/dga). Сам граф строится ТОЛЬКО из данных кейса:
+// бейджи артефактов меняют подписи узлов, но не топологию, поэтому они
+// накладываются в GraphView отдельным diff-ом - смена порогов больше не
+// пересоздаёт vis-сеть и не сбрасывает раскладку.
 
-export function buildGraph(caseData: CaseData, artifacts: Artifact[] = []): CaseGraph {
+export function buildGraph(caseData: CaseData): CaseGraph {
   const nodes: GraphNode[] = [];
   const edges: GraphEdge[] = [];
   const seenNodeIds = new Set<string>();
-
-  // бейджи артефактов: beacon-периоды по IP и подозрительные домены
-  // приходят из панели детекта (настройки аналитика), а не из хардкода
-  const beaconByIp = new Map<string, string>();
-  const markByDomain = new Map<string, string>();
-  for (const artifact of artifacts) {
-    if (artifact.kind === 'beacon' && artifact.period) {
-      beaconByIp.set(artifact.key.slice('ip:'.length), artifact.period);
-    } else if (artifact.kind === 'dns_tunnel' || artifact.kind === 'dga') {
-      markByDomain.set(artifact.key.slice('domain:'.length), artifact.kind === 'dns_tunnel' ? 'dns-туннель' : 'dga');
-    }
-  }
 
   const addNode = (node: GraphNode): void => {
     if (seenNodeIds.has(node.id)) return;
@@ -65,11 +55,11 @@ export function buildGraph(caseData: CaseData, artifacts: Artifact[] = []): Case
     nodes.push(node);
   };
 
-  // IP-узлы уникальны по Set-у идентификаторов; beacon-период - второй строкой
+  // IP-узлы уникальны по Set-у идентификаторов; beacon-период добавляется в
+  // GraphView как бейдж (artifactBadges), чтобы пороги не трогали топологию
   const addIp = (ip: string): string | null => {
     if (!ip) return null;
-    const period = beaconByIp.get(ip);
-    addNode({ id: ipIdOf(ip), label: period ? `${ip}\n${period}` : ip, kind: 'ip' });
+    addNode({ id: ipIdOf(ip), label: ip, kind: 'ip' });
     return ipIdOf(ip);
   };
 
@@ -106,10 +96,8 @@ export function buildGraph(caseData: CaseData, artifacts: Artifact[] = []): Case
     if (event.type === 'dns' && event.query) {
       const reg = registrableDomain(event.query);
       const count = domainCounts.get(reg) ?? 1;
-      const mark = markByDomain.get(reg);
-      // предупреждение детектора - второй строкой в подписи домена
-      const base = count > 1 ? `${reg} (+${count})` : reg;
-      const label = mark ? `${base}\n⚠ ${mark}` : base;
+      // предупреждение детектора - бейдж второй строкой, накладывается в GraphView
+      const label = count > 1 ? `${reg} (+${count})` : reg;
       addNode({ id: domainIdOf(reg), label: shorten(label), kind: 'domain' });
       edges.push({ from: node, to: domainIdOf(reg) });
     }
@@ -142,6 +130,29 @@ export function buildGraph(caseData: CaseData, artifacts: Artifact[] = []): Case
   }
 
   return { nodes, edges };
+}
+
+// ---------- бейджи артефактов ------------------------------------------------
+
+// id узла графа -> вторая строка подписи ('≈1m' для beacon-IP, '⚠ dns-туннель'
+// для домена). Ключ артефакта совпадает с id узла ('ip:...', 'domain:...').
+export function artifactBadges(artifacts: Artifact[]): Map<string, string> {
+  const badges = new Map<string, string>();
+  for (const artifact of artifacts) {
+    if (artifact.kind === 'beacon' && artifact.period) {
+      badges.set(artifact.key, artifact.period);
+    } else if (artifact.kind === 'dns_tunnel' || artifact.kind === 'dga') {
+      const mark = artifact.kind === 'dns_tunnel' ? 'dns-туннель' : 'dga';
+      badges.set(artifact.key, `⚠ ${mark}`);
+    }
+  }
+  return badges;
+}
+
+// подпись узла с бейджем второй строкой (обрезается той же shorten-логикой)
+export function withBadge(label: string, badge?: string): string {
+  if (!badge) return label;
+  return shorten(`${label}\n${badge}`);
 }
 
 function eventLabel(event: CaseData['events'][number]): string {

@@ -89,9 +89,11 @@ export default function CasePage() {
     [data, detectorSettings],
   );
 
+  // граф строится из данных кейса: пороги детекторов в топологию не входят,
+  // поэтому смена настроек НЕ пересоздаёт граф (бейджи применяются в GraphView)
   const graph = useMemo(
-    () => (data ? buildGraph(data, artifacts) : null),
-    [data, artifacts],
+    () => (data ? buildGraph(data) : null),
+    [data],
   );
 
   const updateDetectorSettings = (next: DetectorSettings): void => {
@@ -305,6 +307,7 @@ export default function CasePage() {
                 <>
                   <GraphView
                     graph={graph}
+                    artifacts={artifacts}
                     selectedEventIds={selectedEventIds}
                     onNodeClick={handleGraphNodeClick}
                     onBackgroundClick={handleGraphBackgroundClick}
