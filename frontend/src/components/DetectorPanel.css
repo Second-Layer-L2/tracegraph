@@ -1,0 +1,63 @@
+/* Панель «Детект артефактов»: список находок + свёрнутые настройки порогов. */
+
+.det__toggle { margin-left: auto; }
+.det__settings {
+  display: grid; gap: 12px;
+  margin-bottom: 14px; padding: 12px;
+  border: 1px solid var(--line); border-radius: 6px;
+  background: var(--panel-2);
+}
+.det__section { display: grid; gap: 8px; }
+.det__section-head {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; cursor: pointer;
+}
+.det__params {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px; padding-left: 26px;
+}
+.det__param { display: grid; gap: 4px; font-size: 12px; }
+.det__param-label { color: var(--muted); }
+.det__param-input { padding: 5px 8px; width: 100%; }
+.det__settings-footer {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+}
+.det__settings-footer .hint { margin: 0; }
+
+.det__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.det__artifact {
+  border: 1px solid var(--line); border-radius: 6px;
+  padding: 10px 12px; background: var(--panel-2);
+}
+.det__artifact-head {
+  display: flex; align-items: center; gap: 8px;
+}
+.det__kind {
+  font-size: 11px; font-weight: 600; padding: 2px 8px;
+  border-radius: 10px; white-space: nowrap;
+}
+.det__kind--beacon { background: rgba(230, 179, 74, 0.2); color: var(--sev-medium); }
+.det__kind--tunnel { background: rgba(229, 98, 106, 0.2); color: var(--bad); }
+.det__kind--dga { background: rgba(130, 86, 208, 0.25); color: #b08af7; }
+
+.det__target {
+  background: none; border: 0; padding: 0; color: var(--text);
+  font: inherit; cursor: pointer; text-align: left;
+  flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.det__target:hover { color: var(--accent); text-decoration: underline; }
+.det__score {
+  font-size: 12px; color: var(--muted);
+  background: var(--panel); padding: 1px 8px; border-radius: 10px;
+}
+
+.det__reasons {
+  list-style: none; margin: 8px 0 0; padding: 0;
+  display: grid; gap: 2px;
+  font-size: 12px; color: var(--muted);
+}
+.det__reasons li::before { content: '· '; color: var(--accent); }
+
+.det__actions { display: flex; gap: 8px; margin-top: 8px; }
+.det__empty { color: var(--muted); font-size: 13px; }

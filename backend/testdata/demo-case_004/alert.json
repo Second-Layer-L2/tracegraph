@@ -1,0 +1,7 @@
+{
+  "timestamp": "2026-10-12T15:00:50Z",
+  "description": "Multiple failed SSH authentications from 10.0.0.9 to 10.0.0.20 followed by a successful long-lived session.",
+  "severity": 7,
+  "src_ip": "10.0.0.9",
+  "dst_ip": "10.0.0.20"
+}

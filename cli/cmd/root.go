@@ -24,6 +24,8 @@ func Execute() {
 		runStatus(rest)
 	case "get":
 		runGet(rest)
+	case "timeline":
+		runTimeline(rest)
 	case "--help", "-h", "help":
 		printUsage()
 		os.Exit(0)
@@ -42,6 +44,7 @@ func printUsage() {
 	fmt.Println("  upload <path>   upload a case bundle from a folder")
 	fmt.Println("  status <id>     show case status")
 	fmt.Println("  get <id>        show full case")
+	fmt.Println("  timeline <id>   print time-sorted event timeline")
 	fmt.Println()
 	fmt.Println("Flags:")
 	fmt.Println("  --backend <url>  backend address (default: TRACEGRAPH_BACKEND env or http://localhost:8000)")

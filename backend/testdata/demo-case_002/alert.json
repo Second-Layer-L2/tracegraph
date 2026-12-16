@@ -1,0 +1,7 @@
+{
+  "timestamp": "2026-10-12T13:07:05Z",
+  "description": "Periodic HTTPS beaconing: host contacts 203.0.113.66 every ~60 seconds with uniform small payload sizes.",
+  "severity": 6,
+  "src_ip": "10.0.0.7",
+  "dst_ip": "203.0.113.66"
+}

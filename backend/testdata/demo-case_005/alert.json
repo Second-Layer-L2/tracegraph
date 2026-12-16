@@ -1,0 +1,7 @@
+{
+  "timestamp": "2026-10-12T16:00:20Z",
+  "description": "Port scan pattern: 10.0.0.3 probed three non-standard ports on 10.0.0.30 in quick succession.",
+  "severity": 5,
+  "src_ip": "10.0.0.3",
+  "dst_ip": "10.0.0.30"
+}

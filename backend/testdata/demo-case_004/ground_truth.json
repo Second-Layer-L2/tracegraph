@@ -1,0 +1,11 @@
+{
+  "scenario": "lateral_movement_ssh",
+  "verdict": "true_positive",
+  "facts": [
+    "5 failed SSH attempts from 10.0.0.9 in 35 seconds = password brute force",
+    "Successful SSH session (412 s, 23 KB) 40 seconds later - credentials worked",
+    "Follow-up SMB session to 10.0.0.20:445 with 60 KB transfer = share enumeration",
+    "RDP connection to 10.0.0.20:3389 is the admin's legitimate jump-host usage (false lead)",
+    "Internal-only incident: no external domains or IPs involved"
+  ]
+}

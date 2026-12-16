@@ -1,0 +1,10 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	query	qtype_name	rcode_name
+#types	time	string	addr	port	addr	port	enum	string	string	string
+1791820800.000000	Cdns401	10.0.0.3	54001	8.8.8.8	53	udp	updates.example-vendor.com	A	NOERROR
+1791820801.000000	Cdns402	10.0.0.3	54002	8.8.8.8	53	udp	dl.cdn.example-vendor.com	A	NOERROR
+1791820802.000000	Cdns403	10.0.0.3	54003	8.8.8.8	53	udp	timesync.corp.local	A	NOERROR

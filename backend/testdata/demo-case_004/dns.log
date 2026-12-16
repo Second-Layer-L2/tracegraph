@@ -1,0 +1,9 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	query	qtype_name	rcode_name
+#types	time	string	addr	port	addr	port	enum	string	string	string
+1791817198.000000	Cdns201	10.0.0.9	53001	10.0.0.53	53	udp	corp-fileserver.corp.local	A	NOERROR
+1791817199.000000	Cdns202	10.0.0.9	53002	10.0.0.53	53	udp	wsus.corp.local	A	NOERROR

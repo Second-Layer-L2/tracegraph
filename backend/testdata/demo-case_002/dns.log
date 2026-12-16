@@ -1,0 +1,10 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	query	qtype_name	rcode_name
+#types	time	string	addr	port	addr	port	enum	string	string	string
+1791810000.000000	Cdns101	10.0.0.7	51001	8.8.8.8	53	udp	keepalive.update-cdn.biz	A	NOERROR
+1791810001.000000	Cdns102	10.0.0.7	51002	8.8.8.8	53	udp	outlook.office365.com	A	NOERROR
+1791810002.000000	Cdns103	10.0.0.7	51003	8.8.8.8	53	udp	cdn.jsdelivr.net	A	NOERROR

@@ -53,9 +53,16 @@ export function EvidenceList({
       </div>
 
       <p className="hint">
+        Цикл: отметь события кнопкой «в доказательства» (в таблице или в панели
+        деталей графа) → опиши их смысл здесь и создай evidence → привяжи к
+        гипотезе. Созданный evidence появится в графе золотым узлом между
+        событиями и гипотезой.
+      </p>
+
+      <p className="hint">
         {activeHypothesis
-          ? `Привязка к гипотезе: ${activeHypothesis.title}`
-          : 'Выберите гипотезу, чтобы привязывать evidence'}
+          ? `Привязка к активной гипотезе: ${activeHypothesis.title}`
+          : 'Выбери гипотезу, чтобы привязывать evidence'}
       </p>
 
       <ul className="list">

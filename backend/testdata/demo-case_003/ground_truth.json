@@ -1,0 +1,11 @@
+{
+  "scenario": "dns_tunneling_exfil",
+  "verdict": "true_positive",
+  "facts": [
+    "15 TXT queries with base32-encoded subdomains of dnsflick.net carry exfiltrated data",
+    "13 of 15 tunnel queries return NXDOMAIN - expected for data-in-DNS channel",
+    "dnsflick.net resolves to 198.51.100.77 per ground truth",
+    "10.0.0.12 uploaded ~2.3 MB total in two TLS sessions to 198.51.100.77:443 after the tunnel phase",
+    "wikipedia.org and cdn.jsdelivr.net queries are benign (false leads)"
+  ]
+}

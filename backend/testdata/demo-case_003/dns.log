@@ -1,0 +1,24 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	dns
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	query	qtype_name	rcode_name
+#types	time	string	addr	port	addr	port	enum	string	string	string
+1791813600.000000	Cdns301	10.0.0.12	52001	8.8.8.8	53	udp	wikipedia.org	A	NOERROR
+1791813605.000000	Cdns32	10.0.0.12	52002	8.8.8.8	53	udp	k7fp2zm9t4qwa.dnsflick.net	TXT	NXDOMAIN
+1791813614.000000	Cdns33	10.0.0.12	52002	8.8.8.8	53	udp	m2xq8v1nzr5c.dnsflick.net	TXT	NXDOMAIN
+1791813623.000000	Cdns34	10.0.0.12	52002	8.8.8.8	53	udp	p9w3kd7h2fsa.dnsflick.net	TXT	NXDOMAIN
+1791813632.000000	Cdns35	10.0.0.12	52002	8.8.8.8	53	udp	t4y8qn2mb6xv.dnsflick.net	TXT	NOERROR
+1791813641.000000	Cdns36	10.0.0.12	52002	8.8.8.8	53	udp	z1rd5kp8wf3c.dnsflick.net	TXT	NXDOMAIN
+1791813650.000000	Cdns37	10.0.0.12	52002	8.8.8.8	53	udp	a6st2yn9q4lv.dnsflick.net	TXT	NXDOMAIN
+1791813659.000000	Cdns38	10.0.0.12	52002	8.8.8.8	53	udp	b3mw7xf2td5k.dnsflick.net	TXT	NXDOMAIN
+1791813668.000000	Cdns39	10.0.0.12	52002	8.8.8.8	53	udp	c8pn4zr6vh9q.dnsflick.net	TXT	NXDOMAIN
+1791813677.000000	Cdns310	10.0.0.12	52002	8.8.8.8	53	udp	d2ks7yt3wl6m.dnsflick.net	TXT	NXDOMAIN
+1791813686.000000	Cdns311	10.0.0.12	52002	8.8.8.8	53	udp	e5fq9xn2pc8r.dnsflick.net	TXT	NXDOMAIN
+1791813695.000000	Cdns312	10.0.0.12	52002	8.8.8.8	53	udp	f7vd3km5ts2w.dnsflick.net	TXT	NXDOMAIN
+1791813704.000000	Cdns313	10.0.0.12	52002	8.8.8.8	53	udp	g9rt6yb8qn4x.dnsflick.net	TXT	NOERROR
+1791813713.000000	Cdns314	10.0.0.12	52002	8.8.8.8	53	udp	h4wl2zp7fc5d.dnsflick.net	TXT	NXDOMAIN
+1791813722.000000	Cdns315	10.0.0.12	52002	8.8.8.8	53	udp	j6xn8qs3vk9t.dnsflick.net	TXT	NXDOMAIN
+1791813731.000000	Cdns316	10.0.0.12	52002	8.8.8.8	53	udp	k2pr5wf7md3y.dnsflick.net	TXT	NXDOMAIN
+1791813745.000000	Cdns317	10.0.0.12	52003	8.8.8.8	53	udp	cdn.jsdelivr.net	A	NOERROR
